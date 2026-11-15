@@ -145,10 +145,29 @@ test('chapters are level-gated and endings depend on earlier choices', () => {
   Object.assign(f.campaign, { chapter: 10, step: 3, completed: [1, 2, 3, 4, 5, 6, 7, 8, 9] });
   assert.equal(campaign.makeChoice(f, 3).success, false, 'cannot take the Throne without a dark bargain');
   assert.equal(campaign.makeChoice(f, 2).success, false, 'cannot use the Sun-Key without having it');
+  const coinBefore = f.coin || 0;
+  const xpBefore = BigInt(f.totalXP);
   const end = campaign.makeChoice(f, 1);
   assert.equal(end.success, true);
   assert.equal(f.campaign.ending, 'rekindle');
   assert.equal(f.campaign.postgame, true);
+  // Regression: the last chapter is marked complete and its reward is paid, once.
+  const last = campaign.CHAPTERS[campaign.CHAPTERS.length - 1];
+  assert.ok(f.campaign.completed.includes(last.id), 'chapter 10 is complete');
+  assert.equal((f.coin || 0) - coinBefore, last.reward.coin, 'the final reward is paid');
+  assert.equal(BigInt(f.totalXP) - xpBefore, BigInt(last.reward.xp));
+  assert.match(end.messages ? end.messages.join('\n') : JSON.stringify(end), /CHAPTER 10 COMPLETE/);
+  campaign.ensureCampaign(f);
+  assert.equal((f.coin || 0) - coinBefore, last.reward.coin, 'and not paid twice');
+
+  // A save that finished the story before the fix is settled once on load.
+  const old = ready('shattered_throne', 100);
+  campaign.ensureCampaign(old);
+  Object.assign(old.campaign, { chapter: 10, step: 3, completed: [1, 2, 3, 4, 5, 6, 7, 8, 9], ending: 'shatter', postgame: true });
+  const oldCoin = old.coin || 0;
+  campaign.ensureCampaign(old); campaign.ensureCampaign(old);
+  assert.ok(old.campaign.completed.includes(10));
+  assert.equal((old.coin || 0) - oldCoin, last.reward.coin, 'settled exactly once');
   assert.ok(campaign.buildStoryText(f).includes('POSTGAME'));
 });
 

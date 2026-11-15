@@ -402,12 +402,16 @@ function train(state, world, text) {
   while (state.training.days[stat] >= 360 && state.training.total < 10) {
     state.training.days[stat] -= 360; state.training.total++; state.stats[stat] = (state.stats[stat] || 10) + 1; gained++;
   }
-  // Modest XP: time in the yard is no substitute for real deeds.
-  const xp = days * 2;
+  // Modest XP: time in the yard is no substitute for real deeds. Training
+  // can fill out the level you have earned, but never carries you into the
+  // next one (a year in the yard used to be worth eleven levels).
+  const { getXPToNextLevel } = require('./character');
+  const room = Math.max(0, Number(getXPToNextLevel(state.totalXP || 0)) - 1);
+  const xp = Math.min(days * 2, Number.isFinite(room) ? room : 0);
   const lu = grantXP(state, xp);
   return {
     success: true, hours: days * 24, levelUp: lu,
-    message: `You spend ${n} ${m[2]}${n > 1 ? 's' : ''} in training${school ? ` under the masters of ${school.name}` : ''}.${gained ? ` ${stat.toUpperCase()} +${gained}.` : ` Progress toward ${stat.toUpperCase()}: ${state.training.days[stat]}/360 days.`}${state.training.total >= 10 ? ' (You have reached the limit of what training alone can give.)' : ''} +${xp} XP.`
+    message: `You spend ${n} ${m[2]}${n > 1 ? 's' : ''} in training${school ? ` under the masters of ${school.name}` : ''}.${gained ? ` ${stat.toUpperCase()} +${gained}.` : ` Progress toward ${stat.toUpperCase()}: ${state.training.days[stat]}/360 days.`}${state.training.total >= 10 ? ' (You have reached the limit of what training alone can give.)' : ''} +${xp} XP.${xp < days * 2 ? ' (Practice has taken you as far as it can at this level; the next comes from deeds.)' : ''}`
   };
 }
 

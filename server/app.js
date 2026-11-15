@@ -59,13 +59,16 @@ app.disable('x-powered-by');
 app.use(security.securityHeaders);
 app.use(security.corsPolicy());
 app.use('/api/', ...security.limits.api);
+// The body is parsed before the per-route limiters: the login limiter keys
+// on the username in the body, and without a parsed body every account
+// shared one bucket (eight bad logins locked everybody out).
+app.use(express.json({ limit: '64kb' }));
 app.use('/api/auth/login', ...security.limits.login);
 app.use('/api/auth/register', ...security.limits.register);
 app.use('/api/auth/auto-login', ...security.limits.autoLogin);
 app.use('/api/auth/guest', ...security.limits.guest);
 app.use(['/api/auth/change-password', '/api/auth/logout-all'], ...security.limits.account);
 app.use(['/api/action', '/api/edit-action', '/api/retry-narrative', '/api/undo'], ...security.limits.action);
-app.use(express.json({ limit: '64kb' }));
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
 
@@ -83,6 +86,13 @@ function getSession(sessionId) {
 
 function setSession(sessionId, data) {
   data.lastActive = Date.now();
+  // Whenever a session is tied to a save slot (login, load, restore, a slot
+  // change), it notes the revision of that save as it stands. From then on
+  // the session only writes if the save is still at the revision it knows.
+  if (data.playerId && data.saveSlot && data.revSlot !== data.saveSlot) {
+    data.saveRev = db.getSaveRev(data.playerId, data.saveSlot);
+    data.revSlot = data.saveSlot;
+  }
   sessions.set(sessionId, data);
 }
 
@@ -95,9 +105,18 @@ async function persistSession(sessionId) {
   try { worldStore.persist(session.state, session, sessionId); } catch (e) { console.error('[World] persist failed:', e.message); }
 
   if (session.playerId && session.saveSlot) {
-    const result = db.saveGame(session.playerId, session.saveSlot, session.state);
-    if (result && result.success && result.saveId) session.saveId = result.saveId;
+    const expectedRev = session.revSlot === session.saveSlot ? session.saveRev : null;
+    const result = db.saveGame(session.playerId, session.saveSlot, session.state, { expectedRev });
+    if (result && result.success) {
+      if (result.saveId) session.saveId = result.saveId;
+      session.saveRev = result.rev; session.revSlot = session.saveSlot;
+    } else if (result && result.conflict) {
+      // Another tab or device saved this character first. Its progress
+      // stands; this session is brought up to date on its next request.
+      console.warn(`[Save] Stale write refused for player ${session.playerId} slot ${session.saveSlot} (had rev ${expectedRev}, save is at ${result.rev}).`);
+    }
     db.storePlayerSession(sessionId, session.playerId, session.saveSlot);
+    return result;
   } else {
     db.saveGuestSession(sessionId, session.state);
   }
@@ -135,7 +154,7 @@ function newCreationState() {
 // Optional scheduled backups of the real database (EMBER_BACKUP_HOURS=24).
 if (Number(process.env.EMBER_BACKUP_HOURS) > 0 && !process.env.NODE_TEST_CONTEXT) {
   setInterval(() => {
-    require('../scripts/db-backup').backup(process.env.EMBER_DB_PATH || require('path').join(__dirname, '..', 'data', 'emberandash.db'))
+    require('../scripts/db-backup').backup(require('../db/path').resolveDbPath())
       .then(r => console.log(`[Backup] ${r.file}`)).catch(e => console.error('[Backup] failed:', e.message));
   }, Number(process.env.EMBER_BACKUP_HOURS) * 3600 * 1000).unref();
 }
@@ -170,6 +189,7 @@ async function verifyPassword(password, hash) {
   return bcrypt.compare(password, hash);
 }
 
+const STATE_CHANGING = /^\/api\/(action|edit-action|retry-narrative|undo)$/;
 function requireSession(req, res, next) {
   const sessionId = req.headers['x-session-id'];
   if (!sessionId) return res.status(401).json({ error: 'No session ID provided.' });
@@ -177,6 +197,23 @@ function requireSession(req, res, next) {
 
   const session = getSession(sessionId) || restoreSession(sessionId);
   if (!session) return res.status(401).json({ error: 'Session not found or expired.', code: 'SESSION_EXPIRED' });
+
+  // The same account open in two tabs or on two devices: if the save has
+  // moved on since this session last read or wrote it, take the newer game
+  // rather than letting this session's older copy overwrite it.
+  if (session.playerId && session.saveSlot && session.revSlot === session.saveSlot && session.saveRev != null) {
+    const current = db.getSaveRev(session.playerId, session.saveSlot);
+    if (current != null && current !== session.saveRev) {
+      const save = db.loadGame(session.playerId, session.saveSlot);
+      if (save) {
+        session.state = save.state; session.saveId = save.saveId; session.saveRev = save.rev;
+        session.stateSnapshot = null; session.lastInput = null; session.lastOutput = null; session.lastEvents = null; session.lastCombatLog = null;
+        if (req.method === 'POST' && STATE_CHANGING.test(req.path)) {
+          return res.status(409).json({ error: 'This character was played in another tab or on another device. Your game here has been brought up to date; look it over and try again.', code: 'STATE_CHANGED' });
+        }
+      }
+    }
+  }
 
   req.sessionId = sessionId;
   req.session   = session;

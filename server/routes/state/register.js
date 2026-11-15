@@ -30,6 +30,8 @@ module.exports = function registerStateRoutes(app, deps) {
       isReady: isReady(state),
       isLoggedIn: !!req.session.playerId,
       saveSlot: req.session.saveSlot || null,
+      // Set when the stored game here could not be read and was set aside.
+      notice: state.recoveryNotice || null,
       storySummary: state.storySummary || ''
     });
   });

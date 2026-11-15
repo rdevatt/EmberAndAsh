@@ -703,7 +703,14 @@ document.querySelectorAll('.save-slot-save').forEach(btn => {
     const slotInfo = document.querySelector(`#save-slot-${slot} .save-slot-info`);
     const occupied = slotInfo && !/^Empty$/.test(slotInfo.textContent.trim());
     if (occupied && !btn.closest('.active-slot') && !confirm(`Overwrite save slot ${slot}?`)) return;
-    const { ok } = await apiCall('POST', '/saves/save-to-slot', { slot });
+    // The player has just confirmed above; the server refuses to replace a
+    // different character without this flag.
+    let { ok, status, data } = await apiCall('POST', '/saves/save-to-slot', { slot, overwrite: !!occupied });
+    // The slot filled since this list was drawn (another tab or device).
+    if (!ok && status === 409 && data && data.code === 'SLOT_OCCUPIED') {
+      if (!confirm(`${data.error} Overwrite?`)) return;
+      ({ ok } = await apiCall('POST', '/saves/save-to-slot', { slot, overwrite: true }));
+    }
     if (ok) {
       btn.textContent = 'SAVED!';
       setTimeout(() => { btn.textContent = 'SAVE HERE'; }, 1500);

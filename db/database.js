@@ -11,7 +11,8 @@ const Database = require('better-sqlite3');
 const path     = require('path');
 const fs       = require('fs');
 
-const { serializeState, deserializeState } = require('../game/state');
+const crypto = require('crypto');
+const { serializeState, tryDeserializeState, createFreshState } = require('../game/state');
 
 
 // =============================================
@@ -25,9 +26,7 @@ const { serializeState, deserializeState } = require('../game/state');
 if (!process.env.EMBER_DB_PATH && (process.env.NODE_TEST_CONTEXT || process.env.EMBER_REQUIRE_DB_PATH === '1')) {
   throw new Error('[DB] Refusing to open the default (real) database: set EMBER_DB_PATH to an isolated file.');
 }
-const DB_PATH = process.env.EMBER_DB_PATH
-  ? path.resolve(process.env.EMBER_DB_PATH)
-  : path.join(fs.existsSync('/data') ? '/data' : path.join(__dirname, '..', 'data'), 'emberandash.db');
+const DB_PATH = require('./path').resolveDbPath();
 const DB_DIR  = path.dirname(DB_PATH);
 
 console.log(`[DB] Database directory: ${DB_DIR}`);
@@ -157,7 +156,72 @@ function initializeSchema() {
     CREATE INDEX IF NOT EXISTS idx_remember_player ON remember_tokens(player_id);
   `);
 
+  migrate();
   console.log('[DB] Schema initialized.');
+}
+
+// ---------------------------------------------
+// Schema versions. CREATE TABLE IF NOT EXISTS cannot change a table that
+// already exists, so every later change is a numbered step recorded in
+// PRAGMA user_version. Each step runs once, in order, inside a transaction.
+// ---------------------------------------------
+const MIGRATIONS = [
+  // 1: a revision counter on saves (so a stale session cannot overwrite a
+  //    newer one) and a place to keep unreadable rows instead of losing them.
+  () => {
+    const cols = db.prepare('PRAGMA table_info(saves)').all().map(c => c.name);
+    if (!cols.includes('rev')) db.exec('ALTER TABLE saves ADD COLUMN rev INTEGER NOT NULL DEFAULT 0');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS corrupt_records (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind     TEXT NOT NULL,
+        ref      TEXT NOT NULL,
+        sha256   TEXT NOT NULL,
+        raw      TEXT NOT NULL,
+        noted_at TEXT NOT NULL DEFAULT (datetime('now')),
+        UNIQUE(kind, ref, sha256)
+      );
+    `);
+  }
+];
+
+function migrate() {
+  const from = db.pragma('user_version', { simple: true });
+  for (let v = from; v < MIGRATIONS.length; v++) {
+    db.transaction(() => { MIGRATIONS[v](); db.pragma(`user_version = ${v + 1}`); })();
+    console.log(`[DB] Migrated schema to version ${v + 1}.`);
+  }
+}
+
+// An unreadable save or world is never written over without a copy: the raw
+// text is kept here (once per distinct content) for recovery by hand.
+function quarantine(kind, ref, raw) {
+  try {
+    const text = String(raw == null ? '' : raw);
+    const sha = crypto.createHash('sha256').update(text).digest('hex');
+    db.prepare('INSERT OR IGNORE INTO corrupt_records (kind, ref, sha256, raw) VALUES (?, ?, ?, ?)').run(kind, String(ref), sha, text);
+    console.error(`[DB] Unreadable ${kind} ${ref}: the original was set aside in corrupt_records (sha256 ${sha.slice(0, 12)}).`);
+  } catch (e) {
+    console.error(`[DB] Unreadable ${kind} ${ref}, and it could not be set aside:`, e.message);
+  }
+}
+
+function listCorruptRecords() {
+  return db.prepare('SELECT id, kind, ref, sha256, length(raw) AS bytes, noted_at FROM corrupt_records ORDER BY id').all();
+}
+
+const UNREADABLE_NOTICE = 'The saved game in this place could not be read. It has not been deleted: a copy was set aside and can be recovered by the game\'s keeper. Until then, a new story can begin here.';
+
+// Reads a stored character. A damaged row is quarantined and replaced by a
+// new-character state that says what happened, rather than a silent blank.
+function readState(raw, kind, ref) {
+  const state = tryDeserializeState(raw);
+  if (state) return { state, corrupt: false };
+  quarantine(kind, ref, raw);
+  const fresh = createFreshState();
+  fresh.creation.phase = 1;
+  fresh.recoveryNotice = UNREADABLE_NOTICE;       // shown to the player by /api/state
+  return { state: fresh, corrupt: true };
 }
 
 
@@ -312,46 +376,64 @@ function cleanExpiredRememberTokens() {
 // =============================================
 
 // Save game state to a slot
-function saveGame(playerId, slot, state) {
+function saveGame(playerId, slot, state, opts = {}) {
   const level     = state.totalXP ? require('../game/character').getPlayerLevel(state.totalXP) : 1;
   const charName  = state.character ? (state.character.name || null) : null;
   const region    = state.character ? state.character.region : null;
   const stateJson = serializeState(state);
 
   const stmt = db.prepare(`
-    INSERT INTO saves (player_id, slot, character_name, region, level, state_json, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+    INSERT INTO saves (player_id, slot, character_name, region, level, state_json, updated_at, rev)
+    VALUES (?, ?, ?, ?, ?, ?, datetime('now'), 1)
     ON CONFLICT(player_id, slot) DO UPDATE SET
       character_name = excluded.character_name,
       region         = excluded.region,
       level          = excluded.level,
       state_json     = excluded.state_json,
-      updated_at     = datetime('now')
+      updated_at     = datetime('now'),
+      -- An identical save (a login, a look at the map) is not a new revision,
+      -- so it does not make other open sessions think they are out of date.
+      rev            = CASE WHEN saves.state_json = excluded.state_json THEN saves.rev ELSE saves.rev + 1 END
   `);
 
   try {
+    // expectedRev: the revision this writer last saw. If the row has moved on
+    // (another tab or device saved since), nothing is written.
+    if (opts.expectedRev != null) {
+      const cur = getSaveRev(playerId, slot);
+      if (cur != null && cur !== opts.expectedRev) return { success: false, conflict: true, rev: cur, error: 'This save was changed elsewhere.' };
+    }
     stmt.run(playerId, slot, charName, region, level, stateJson);
     // lastInsertRowid is stale on the UPDATE branch of an upsert — look the row up.
-    return { success: true, saveId: getSaveId(playerId, slot) };
+    return { success: true, saveId: getSaveId(playerId, slot), rev: getSaveRev(playerId, slot) };
   } catch (err) {
     console.error('[DB] saveGame error:', err.message);
     return { success: false, error: 'Failed to save game.' };
   }
 }
 
+// The save's revision counter (null when the slot is empty).
+function getSaveRev(playerId, slot) {
+  const row = db.prepare('SELECT rev FROM saves WHERE player_id = ? AND slot = ?').get(playerId, slot);
+  return row ? row.rev : null;
+}
+
 // Load game state from a slot
 function loadGame(playerId, slot) {
   const stmt = db.prepare(`
-    SELECT id, state_json, updated_at, level, region, character_name
+    SELECT id, state_json, updated_at, level, region, character_name, rev
     FROM saves
     WHERE player_id = ? AND slot = ?
   `);
   const row = stmt.get(playerId, slot);
   if (!row) return null;
 
+  const read = readState(row.state_json, 'save', `player:${playerId}:slot:${slot}`);
   return {
     saveId:        row.id,
-    state:         deserializeState(row.state_json),
+    state:         read.state,
+    corrupt:       read.corrupt,
+    rev:           row.rev,
     updatedAt:     row.updated_at,
     level:         row.level,
     region:        row.region,
@@ -362,18 +444,21 @@ function loadGame(playerId, slot) {
 // Load game state by save ID (for auto-login)
 function loadSaveById(saveId) {
   const stmt = db.prepare(`
-    SELECT id, player_id, slot, state_json, updated_at, level, region, character_name
+    SELECT id, player_id, slot, state_json, updated_at, level, region, character_name, rev
     FROM saves
     WHERE id = ?
   `);
   const row = stmt.get(saveId);
   if (!row) return null;
 
+  const read = readState(row.state_json, 'save', `player:${row.player_id}:slot:${row.slot}`);
   return {
     saveId:        row.id,
     playerId:      row.player_id,
     slot:          row.slot,
-    state:         deserializeState(row.state_json),
+    state:         read.state,
+    corrupt:       read.corrupt,
+    rev:           row.rev,
     updatedAt:     row.updated_at,
     level:         row.level,
     region:        row.region,
@@ -544,8 +629,10 @@ function loadGuestSession(sessionId) {
   const row = stmt.get(sessionId);
   if (!row) return null;
 
+  const read = readState(row.state_json, 'guest', sessionId);
   return {
-    state:     deserializeState(row.state_json),
+    state:     read.state,
+    corrupt:   read.corrupt,
     updatedAt: row.updated_at
   };
 }
@@ -587,7 +674,13 @@ function saveWorld(world, ownerKey) {
 function loadWorld(worldId) {
   const row = db.prepare('SELECT data_json FROM worlds WHERE id = ?').get(worldId);
   if (!row) return null;
-  try { return JSON.parse(row.data_json); } catch (e) { console.error('[DB] corrupt world', worldId); return null; }
+  // An unreadable world is set aside before the caller builds a new one under
+  // the same id (which would otherwise overwrite the only copy).
+  try {
+    const world = JSON.parse(row.data_json);
+    if (!world || typeof world !== 'object' || Array.isArray(world)) throw new Error('not an object');
+    return world;
+  } catch (e) { quarantine('world', worldId, row.data_json); return null; }
 }
 
 function listWorlds(ownerKeys) {
@@ -614,7 +707,9 @@ function listArchivedCharacters(ownerKeys) {
 
 function loadArchivedCharacter(characterId) {
   const row = db.prepare('SELECT * FROM character_archive WHERE character_id = ?').get(characterId);
-  return row ? { ...row, state: deserializeState(row.state_json) } : null;
+  if (!row) return null;
+  const read = readState(row.state_json, 'archive', characterId);
+  return { ...row, state: read.state, corrupt: read.corrupt };
 }
 
 // Moving a character back into play: its archive row is replaced by the
@@ -709,7 +804,9 @@ module.exports = {
   loadSave,       // alias for loadSaveById
   deleteSave,
   getSaveId,
+  getSaveRev,
   getLatestSave,
+  listCorruptRecords,
 
   // Player sessions
   storePlayerSession,

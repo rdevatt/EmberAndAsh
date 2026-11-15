@@ -14,8 +14,9 @@ function spendFreePoint(state, input, recalculateResources) {
     return { success: false, message: 'No free stat points available.' };
   }
 
-  const t = input.toLowerCase();
-  const found = Object.keys(STAT_MAP).find(k => t.includes(k));
+  // Whole words only: "spend point on wis" must not match the "int" in "point".
+  const m = String(input || '').toLowerCase().match(/\b(strength|dexterity|vitality|intelligence|wisdom|charisma|str|dex|vit|int|wis|cha)\b/);
+  const found = m ? m[1] : null;
 
   if (!found) {
     return { success: false, message: 'Specify a stat: STR, DEX, VIT, INT, WIS, or CHA.' };

@@ -53,10 +53,13 @@ function richWorld(name) {
 }
 
 // Plays the current adventure through, step by step, as a player would.
-function play(s, w, { choose = 1 } = {}) {
-  const a = adv.current(s);
+// reload: the save is written and read back (JSON) before every step, as
+// happens on a restart, an idle eviction or an undo.
+function play(s, w, { choose = 1, reload = false } = {}) {
+  let a = adv.current(s);
   const log = [];
   for (let guard = 0; guard < 40 && adv.current(s); guard++) {
+    if (reload) { s.adventure = JSON.parse(JSON.stringify(s.adventure)); a = s.adventure; }
     const st = adv.stepOf(a);
     if (st.kind === 'go') { s.character.region = st.region; const r = adv.onEvent(s, w, { type: 'arrived', region: st.region }); log.push(r && r.message); continue; }
     if (st.region) s.character.region = st.region;
@@ -76,6 +79,40 @@ function play(s, w, { choose = 1 } = {}) {
   }
   return log.join('\n');
 }
+
+test('regression: every kind of adventure still plays to its end after the save is reloaded at every step', () => {
+  seedRandom(3);
+  const { s, w } = richWorld('Tarn');
+  for (const k of Object.keys(adv.KINDS)) {
+    s.character.region = 'thornwick';
+    const a = adv.KINDS[k](s, w, `seed:${k}`);
+    s.adventureOffers = [Object.assign(a, { id: `r_${k}`, step: 0, level: 25, reward: { xp: 1000, coin: 500 } })];
+    if (a.steps[0].kind === 'go' && a.steps[0].region === s.character.region) a.steps.shift();
+    assert.ok(adv.take(s, w, 1).success);
+    assert.equal(JSON.stringify(s.adventure), JSON.stringify(JSON.parse(JSON.stringify(s.adventure))), `${k}: nothing in the adventure is lost by saving it`);
+    for (const st of s.adventure.steps) for (const f of ['re', 'also']) assert.ok(st[f] === undefined || typeof st[f] === 'string', `${k}: ${f} is plain text, not a RegExp`);
+    const log = play(s, w, { reload: true });
+    assert.equal(s.adventure.outcome, 'done', `${k}: done after reloads\n${log}`);
+  }
+});
+
+test('regression: an adventure saved before the fix (its word lists lost) no longer crashes, and its shown example still works', () => {
+  seedRandom(3);
+  const { s, w } = richWorld('Tarn');
+  const a = adv.KINDS.investigation(s, w, 'seed:legacy');
+  s.adventureOffers = [Object.assign(a, { id: 'legacy', step: 0, level: 25, reward: { xp: 10, coin: 5 } })];
+  if (a.steps[0].kind === 'go' && a.steps[0].region === s.character.region) a.steps.shift();
+  adv.take(s, w, 1);
+  // What an old save looks like after JSON: every RegExp became {}.
+  for (const st of s.adventure.steps) { if (st.re) st.re = {}; if (st.also) st.also = {}; }
+  for (const input of ['rest', 'talk to the miller', 'travel to Ironport', 'attack', 'look around']) {
+    assert.doesNotThrow(() => adv.handle(s, w, input, { spawnEnemy }), `"${input}" does not crash`);
+  }
+  assert.equal(adv.handle(s, w, 'rest', { spawnEnemy }), null, 'unrelated input is left alone');
+  const r = adv.handle(s, w, 'examine the scene', { spawnEnemy });
+  assert.ok(r && r.message, 'the example shown to the player advances the step');
+  assert.equal(s.adventure.step, 1);
+});
 
 test('every kind of adventure can be built from a world that gives it ground, and played to its end', () => {
   seedRandom(3);

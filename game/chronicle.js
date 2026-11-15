@@ -117,6 +117,7 @@ function migrateWorld(world) {
 }
 
 // Every character gets a stable id and a birth day in its world.
+const MIN_YEARS_AHEAD = 10;
 function ensureCharacterIdentity(state, world) {
   if (!state.characterId) state.characterId = newId('c');
   if (!state.character || !state.character.region) return;
@@ -125,6 +126,17 @@ function ensureCharacterIdentity(state, world) {
     const age = Number(c.age) || 20;
     c.startAge = age;
     c.bornDay = nowDay(world) - age * DAYS_PER_YEAR;
+    // Creation allows characters older than a natural span (about 77 for a
+    // human). Someone who starts that old is hale for their years: they get
+    // at least a decade, instead of dying on their first action.
+    const span = lifespan(state);
+    if (Number.isFinite(span) && age + MIN_YEARS_AHEAD > span) {
+      const L = longevity(state);
+      const species = (state.appearance && state.appearance.species) || 'human';
+      const kin = { elf: 3, dwarf: 1.8, halfling: 1.3, orc: 0.9 }[species] || 1;
+      L.bonusYears += Math.ceil((age + MIN_YEARS_AHEAD - span) / (kin * (L.slowFactor || 1)));
+      if (!L.sources.includes('a hardy old age')) L.sources.push('a hardy old age');
+    }
   }
   if (!world.characters.some(x => x.id === state.characterId)) {
     world.characters.push({ id: state.characterId, name: c.name || 'Unnamed', createdDay: nowDay(world) });

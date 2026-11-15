@@ -407,7 +407,7 @@ module.exports = function registerGameplayRoutes(app, deps) {
     if (fig && st.gear && st.gear.weapon && !W.relics.some(r => r.figureId === st.characterId)) W.relics.push({ id: `relic_${st.characterId}`, figureId: st.characterId, name: `${st.character.name}'s ${st.gear.weapon.name}`, region: st.character.region, claimedBy: null });
     const title = cause === 'executed' ? `${st.character.name} is executed for their crimes` : `${st.character.name} dies of old age at ${chronicle.ageOf(st, W)}`;
     chronicle.addEvent(W, { type: 'death', importance: 4, title, actor: chronicle.actorOf(st), region: st.character.region }, `death:${st.characterId}`);
-    return `\n— ${st.character.name.toUpperCase()} ${cause === 'executed' ? 'IS EXECUTED' : 'DIES OF OLD AGE'} —\nTheir story passes into the chronicle. Choose "new character in this world" to continue in the world they shaped, or "new world".`;
+    return `\n— ${String(st.character.name || 'The nameless one').toUpperCase()} ${cause === 'executed' ? 'IS EXECUTED' : 'DIES OF OLD AGE'} —\nTheir story passes into the chronicle. Choose "new character in this world" to continue in the world they shaped, or "new world".`;
   }
 
   async function narrateAndRespond(req, res, input, events, extra = {}) {
@@ -531,6 +531,7 @@ module.exports = function registerGameplayRoutes(app, deps) {
         if (result.done) {
           state.pendingContextHint = buildOpeningHint(state);
           state.creationPrompt     = null;
+          delete state.recoveryNotice;
           // Born into a family line: the canon records it, the narrator knows it.
           if (state.pendingLineage) {
             const Wl = chronicle.worldOf(state);
@@ -998,10 +999,18 @@ module.exports = function registerGameplayRoutes(app, deps) {
         if (pickup) {
           const takenItems = [];
           let coinGained = 0;
+          // Loose coin is found once in a place, not every time it is asked for:
+          // the same spot gives nothing more for a week of game time.
+          const coinWorld = chronicle.worldOf(state);
+          const coinDay = coinWorld ? chronicle.nowDay(coinWorld) : 0;
+          const lastCoin = state.looseCoin;
+          const coinSpent = !!(lastCoin && lastCoin.region === state.character.region && coinDay - lastCoin.day < 7);
+          let coinAsked = false;
           for (const phrase of pickup) {
             // Money: "coins", "a purse", "10 gold", "silver pieces" — but not "silver locket".
             if (/\b(coins?|purse|coin pouch)\b/i.test(phrase) || /^(?:\d+\s*)?(?:gold|silver|copper)(?:\s+(?:pieces?|marks?|crowns?))?$/i.test(phrase)) {
-              const amount = Math.max(0, MAX_LOOSE_COIN - coinGained);
+              coinAsked = true;
+              const amount = coinSpent ? 0 : Math.max(0, MAX_LOOSE_COIN - coinGained);
               if (amount > 0) { coinGained += amount; }
             } else {
               // Picked up from the scene: real enough to carry, worthless to merchants,
@@ -1010,7 +1019,10 @@ module.exports = function registerGameplayRoutes(app, deps) {
               takenItems.push(phrase);
             }
           }
-          if (coinGained > 0) addCoin(state, coinGained);
+          if (coinGained > 0) { addCoin(state, coinGained); state.looseCoin = { region: state.character.region, day: coinDay }; }
+          if (coinAsked && coinGained === 0 && takenItems.length === 0) {
+            return sendCommand(req, res, 'There is no more loose coin to be found here.', 'loot', { persist: false });
+          }
 
           if (takenItems.length > 0 || coinGained > 0) {
             const hints = [];

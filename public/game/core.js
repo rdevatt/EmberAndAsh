@@ -199,6 +199,13 @@ async function apiCall(method, path, body = null) {
     handleSessionExpired();
   }
 
+  // The same character was played in another tab or on another device: the
+  // server now holds a newer game than this page shows. Redraw from it.
+  if (res.status === 409 && data && data.code === 'STATE_CHANGED') {
+    showToast('This character was played elsewhere. Loading the latest game...');
+    setTimeout(() => window.location.reload(), 1500);
+  }
+
   return { ok: res.ok, status: res.status, data };
 }
 
@@ -294,6 +301,8 @@ async function initSession() {
       client.isLoggedIn = !!data.isLoggedIn;
       updateAuthUI();
       await enterSession(data, null);
+      // Rare, and the player must not miss it: the saved game could not be read.
+      if (data.notice) alert(data.notice);
       return;
     }
   }

@@ -38,7 +38,29 @@ function fitting(state, keys) {
   return ok.length ? ok : keys.filter(k => REGIONS[k]);
 }
 const holderOf = (world, k) => { const n = (REGIONS[k].npcs || [])[0]; return n ? chronicle.currentHolder(world, n) : null; };
-const re = (words) => new RegExp(`\\b(${words})\\b`, 'i');
+// Step matchers are kept as plain word lists ("examine|search"), never as
+// RegExp objects: an adventure lives in the save, and a RegExp does not
+// survive JSON (it comes back as {} and every action then crashes).
+const re = (words) => String(words);
+function patternHits(pat, t) {
+  if (pat instanceof RegExp) return pat.test(t);
+  if (typeof pat === 'string' && pat) return new RegExp(`\\b(${pat})\\b`, 'i').test(t);
+  return null;                                   // unreadable (a save from before the fix)
+}
+// Saves written before the fix lost their word lists. Fall back to the verb
+// of the example the step shows the player ("examine the scene").
+function legacyHits(s, t) {
+  const ex = /"([^"]+)"/.exec(String(s.text || ''));
+  const verb = ex && ex[1].trim().split(/\s+/)[0];
+  return !!verb && new RegExp(`\\b${verb.replace(/[^a-z]/gi, '')}\\b`, 'i').test(t);
+}
+function stepMatches(s, t) {
+  if (!s || !s.re) return false;
+  const main = patternHits(s.re, t);
+  if (main === null) return legacyHits(s, t);
+  if (!main) return false;
+  return !s.also || patternHits(s.also, t) !== false;
+}
 
 // ---------------------------------------------
 // The kinds of adventure, each built from world state (or null if the
@@ -352,14 +374,14 @@ function handle(state, world, input, helpers = {}) {
   // Trying the next thing before getting there.
   if (s.kind === 'go' && here !== s.region) {
     const nx = a.steps[a.step + 1];
-    if (nx && nx.re && nx.re.test(t) && (!nx.also || nx.also.test(t))) return { message: `That is in ${label(s.region)}. ${describe(s, a)} first.` };
+    if (stepMatches(nx, t)) return { message: `That is in ${label(s.region)}. ${describe(s, a)} first.` };
     return null;
   }
   if (s.region && here !== s.region && s.kind !== 'go') {
-    if (s.re && s.re.test(t) && (!s.also || s.also.test(t))) return { message: `That is in ${label(s.region)}.` };
+    if (stepMatches(s, t)) return { message: `That is in ${label(s.region)}.` };
     return null;
   }
-  const matches = s.re && s.re.test(t) && (!s.also || s.also.test(t));
+  const matches = stepMatches(s, t);
   if (s.kind === 'act' && matches) return advance(state, world, a, s.found, s.hours || 3, helpers);
   if (s.kind === 'talk' && /\b(talk|speak|ask|question)\b/i.test(t) && t.toLowerCase().includes(s.who.split(' ')[0].toLowerCase())) return advance(state, world, a, s.found, 1, helpers);
   if (s.kind === 'pay' && matches) {

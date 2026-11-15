@@ -12,8 +12,8 @@
 // backup uses SQLite's online backup API (consistent even mid-write),
 // then checks the copy with PRAGMA integrity_check and counts its rows.
 // restore refuses a backup that fails the check, and keeps a copy of the
-// database it replaces. Defaults: --db is EMBER_DB_PATH or the game's
-// data/emberandash.db; --dir is data/backups next to it; --keep 14.
+// database it replaces. Defaults: --db is the game's own database
+// (EMBER_DB_PATH, else /data/emberandash.db on a volume, else data/emberandash.db); --dir is data/backups next to it; --keep 14.
 // =============================================================
 
 const fs = require('fs');
@@ -21,7 +21,7 @@ const path = require('path');
 const Database = require('better-sqlite3');
 
 function arg(name, def) { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : def; }
-const DEFAULT_DB = process.env.EMBER_DB_PATH || path.join(__dirname, '..', 'data', 'emberandash.db');
+const DEFAULT_DB = require('../db/path').resolveDbPath();
 
 let lastStamp = '';
 function stamp() {

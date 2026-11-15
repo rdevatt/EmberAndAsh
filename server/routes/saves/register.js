@@ -98,10 +98,26 @@ module.exports = function registerSaveRoutes(app, deps) {
       return res.status(400).json({ error: 'Slot must be 1, 2, or 3.' });
     }
 
+    // Saving over a different character destroys it. The server asks for an
+    // explicit yes (the browser's own confirm can be skipped or scripted).
+    if (slotNum !== req.session.saveSlot && !(req.body && req.body.overwrite === true)) {
+      const existing = db.loadGame(req.session.playerId, slotNum);
+      const held = existing && existing.state;
+      const sameCharacter = held && held.characterId && held.characterId === req.session.state.characterId;
+      if (held && !sameCharacter && (held.character && held.character.region || !isInCreation(held) || (held.creation && held.creation.phase > 1))) {
+        return res.status(409).json({
+          error: `Slot ${slotNum} already holds ${(held.character && held.character.name) || 'another character'}. Saving here will replace them.`,
+          code: 'SLOT_OCCUPIED', slot: slotNum, occupiedBy: (held.character && held.character.name) || null
+        });
+      }
+    }
+
     const result = db.saveGame(req.session.playerId, slotNum, req.session.state);
     if (!result.success) return res.status(500).json({ error: result.error || 'Failed to save.' });
     req.session.saveSlot = slotNum;
     req.session.saveId   = result.saveId;
+    req.session.saveRev  = result.rev;
+    req.session.revSlot  = slotNum;
     setSession(req.sessionId, req.session);
     await persistSession(req.sessionId);
 

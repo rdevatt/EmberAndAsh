@@ -284,6 +284,19 @@ function serializeState(state) {
   return JSON.stringify(state);
 }
 
+// Like deserializeState, but reports an unreadable save (null) instead of
+// quietly handing back a blank one. The database layer uses this so that a
+// damaged row is set aside before anything can be written over it.
+function tryDeserializeState(raw) {
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return validateState(parsed);
+  } catch (e) {
+    return null;
+  }
+}
+
 function deserializeState(raw) {
   try {
     const parsed = JSON.parse(raw);
@@ -352,6 +365,7 @@ module.exports = {
   hasMetNPC,
   serializeState,
   deserializeState,
+  tryDeserializeState,
   createStateSnapshot,
   restoreStateSnapshot
 };

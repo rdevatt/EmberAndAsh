@@ -391,6 +391,12 @@ function getActiveArmor(state) {
 // -----------------------------------------------
 // Phase 1: Name, age, gender
 // -----------------------------------------------
+const FALLBACK_NAMES = {
+  female: ['Alda', 'Bryn', 'Dara', 'Faye', 'Hana', 'Lena', 'Nell', 'Sela', 'Wren', 'Isolde'],
+  male:   ['Cael', 'Eamon', 'Gil', 'Iver', 'Orrin', 'Rafe', 'Tam', 'Vik', 'Corin', 'Hale'],
+  any:    ['Ash', 'Bryn', 'Jem', 'Kit', 'Wren', 'Sorrel', 'Rowan', 'Quill', 'Lark', 'Marlow']
+};
+
 function processPhase1(state, input) {
   const ageMatch = input.match(/\b([1-9]\d?)\b/);
   const age      = ageMatch ? parseInt(ageMatch[1]) : null;
@@ -414,10 +420,22 @@ function processPhase1(state, input) {
   }
 
   // Name: grab first capitalized word that isn't a common non-name
-  const NON_NAMES = new Set(['I','My','The','A','An','Age','Male','Female','Man','Woman','Year','Years','Old','Am','Is']);
+  const NON_NAMES = new Set(['I','My','The','A','An','Age','Male','Female','Man','Woman','Boy','Girl','Other','Year','Years','Old','Am','Is','Name','And','Called','Named']);
   const words     = input.match(/\b[A-Z][a-z]{1,}/g) || [];
-  const nameWord  = words.find(w => !NON_NAMES.has(w));
-  const name      = nameWord || null;
+  let nameWord    = words.find(w => !NON_NAMES.has(w));
+  // "my name is dara" — a name given without a capital still counts.
+  if (!nameWord) {
+    const said = input.match(/\b(?:name\s+is|named|called|name's)\s+([a-z][a-z'-]{1,})/i);
+    if (said && !NON_NAMES.has(said[1].charAt(0).toUpperCase() + said[1].slice(1).toLowerCase())) nameWord = said[1].charAt(0).toUpperCase() + said[1].slice(1);
+  }
+  // Everyone in the chronicle has a name. If none was given, the world
+  // supplies one (a nameless character used to crash the death handler).
+  const givenName = !!nameWord;
+  if (!nameWord) {
+    const pool = gender === 'female' ? FALLBACK_NAMES.female : gender === 'male' ? FALLBACK_NAMES.male : FALLBACK_NAMES.any;
+    nameWord = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const name      = nameWord;
 
   state.creation.name   = name;
   state.creation.age    = age;
@@ -425,7 +443,7 @@ function processPhase1(state, input) {
   state.creation.phase  = 2;
 
   const gLabel  = gender === 'other' ? 'Unknown gender' : gender.charAt(0).toUpperCase() + gender.slice(1);
-  const nameLine = name ? `${name}. ` : '';
+  const nameLine = givenName ? `${name}. ` : `You gave no name, so folk will call you ${name}. `;
 
   // Determine available age-band label
   const ageBand = AGE_BANDS.find(b => age >= b.min && age <= b.max) || { label: 'Prime' };

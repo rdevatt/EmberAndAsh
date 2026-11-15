@@ -48,6 +48,15 @@ function ensureCampaign(state) {
   const c = state.campaign;
   for (const k of ['flags', 'choices']) if (!c[k] || typeof c[k] !== 'object') c[k] = {};
   for (const k of ['completed', 'bossesDefeated', 'unlocked']) if (!Array.isArray(c[k])) c[k] = [];
+  // Saves that finished the story before the fix above: the last chapter was
+  // left unmarked and unpaid. Settle it once.
+  const last = CHAPTERS[CHAPTERS.length - 1];
+  if (c.ending && !c.inherited && c.chapter === last.id && !c.completed.includes(last.id)) {
+    c.completed.push(last.id);
+    const rw = last.reward || {};
+    if (rw.xp) grantXP(state, rw.xp);
+    if (rw.coin) addCoin(state, rw.coin);
+  }
   return c;
 }
 
@@ -388,7 +397,9 @@ function makeChoice(state, n) {
   if (standing) lines.push(`Standing: ${standing}`);
 
   chronicle.addEvent(chronicle.worldOf(state), { type: 'decision', importance: cur.step.final ? 5 : 2, title: `${state.character.name} chooses: ${opt.label}`, text: `Chapter ${cur.chapter.id}, "${cur.chapter.title}".`, actor: chronicle.actorOf(state) }, `choice:${state.characterId}:${cur.chapter.id}`);
-  if (cur.step.final) c.ending = opt.id;
+  // The ending is recorded after the step completes: with c.ending already
+  // set, the campaign reports no current step, so the last chapter was never
+  // marked complete and its reward was never paid.
   const result = completeStep(state, lines.join('\n'));
   if (cur.step.final) {
     c.postgame = true;
