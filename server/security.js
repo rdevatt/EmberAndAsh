@@ -132,4 +132,4 @@ function errorHandler(err, req, res, next) {
   res.status(500).json({ error: 'Something went wrong.' });
 }
 
-module.exports = { securityHeaders, corsPolicy, limits, validSessionId, hashToken, newToken, passwordProblem, errorHandler, _buckets: buckets };
+module.exports = { clientIp, securityHeaders, corsPolicy, limits, validSessionId, hashToken, newToken, passwordProblem, errorHandler, _buckets: buckets };

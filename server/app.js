@@ -63,6 +63,19 @@ app.use('/api/', ...security.limits.api);
 // on the username in the body, and without a parsed body every account
 // shared one bucket (eight bad logins locked everybody out).
 app.use(express.json({ limit: '64kb' }));
+// From here on, any AI narration made while serving a request is charged to
+// that request's account (see narration-meter.js). Mounted after the body is
+// read so the request's context is not lost across the body stream.
+const narrationMeter = require('./narration-meter')(db, { clientIp: security.clientIp });
+require('../game/narrative/core').setUsageGate(narrationMeter.gate);
+app.use('/api/', narrationMeter.middleware);
+// App-store builds name their platform on every request (X-Ember-Platform:
+// ios | android) and are served the non-explicit version of the game.
+require('../game/content-prefs').setCeilingProvider(() => {
+  const req = narrationMeter.currentRequest();
+  const platform = req && String(req.headers['x-ember-platform'] || '').toLowerCase();
+  return platform === 'ios' || platform === 'android' ? 'store' : null;
+});
 app.use('/api/auth/login', ...security.limits.login);
 app.use('/api/auth/register', ...security.limits.register);
 app.use('/api/auth/auto-login', ...security.limits.autoLogin);
@@ -304,6 +317,7 @@ registerStateRoutes(app, {
 });
 
 require('./routes/journal')(app, { requireSession, isInCreation });
+require('./routes/plan')(app, { requireSession, narrationMeter });
 
 const worldRoutes = require('./routes/world/register')(app, {
   db, worldStore, requireSession, setSession, persistSession, newCreationState,
@@ -462,4 +476,4 @@ async function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT',  shutdown);
 
-module.exports = { app, start, sessions, persistSession, worldStore };
+module.exports = { app, start, sessions, persistSession, worldStore, narrationMeter };

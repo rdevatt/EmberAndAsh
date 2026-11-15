@@ -495,6 +495,22 @@ button.retry-btn:not(.story-btn):hover {
 @keyframes ea-blink { 0%, 92% { opacity: 1; } 93%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .ea-splatter, .ea-spark, .ea-fadeout, .ea-eyes { animation: none !important; } }
 
+/* ---------- Narration plan (Settings) ---------- */
+.plan-panel { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; line-height: 1.4; }
+.plan-current { color: var(--text-gold); font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; }
+.plan-warn { color: var(--text-gold); }
+.plan-suggest { color: var(--text-green); }
+.plan-tiers { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 3px; margin-top: 4px; }
+.plan-tier { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: baseline; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.plan-tier:last-child { border-bottom: 0; }
+.plan-tier.is-current { background: var(--bg-section); }
+.plan-tier.is-suggested { box-shadow: inset 2px 0 0 var(--text-green); }
+.plan-tier-name { color: var(--text-bright); }
+.plan-tier-what { color: var(--text-dim); grid-column: 1 / -1; grid-row: 2; }
+.plan-tier-price { color: var(--text); white-space: nowrap; }
+.plan-tier-tag { grid-column: 1 / -1; color: var(--text-dim); font-size: 11px; }
+.plan-tier.is-suggested .plan-tier-tag { color: var(--text-green); }
+
 /* ---------- Mature content settings ---------- */
 .adult-confirm { display: flex; gap: 8px; align-items: flex-start; margin: 8px 0; line-height: 1.4; }
 .content-prefs { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }

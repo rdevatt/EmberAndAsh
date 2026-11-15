@@ -182,6 +182,33 @@ const MIGRATIONS = [
         UNIQUE(kind, ref, sha256)
       );
     `);
+  },
+  // 2: AI narration metering. ai_usage holds what each account (or guest
+  //    network) used per day; entitlements holds paid plans and their periods.
+  () => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS ai_usage (
+        owner_key  TEXT    NOT NULL,
+        day        TEXT    NOT NULL,
+        calls      INTEGER NOT NULL DEFAULT 0,
+        tokens_in  INTEGER NOT NULL DEFAULT 0,
+        tokens_out INTEGER NOT NULL DEFAULT 0,
+        denied     INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (owner_key, day)
+      );
+      CREATE TABLE IF NOT EXISTS entitlements (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        player_id    INTEGER NOT NULL REFERENCES players(id) ON DELETE CASCADE,
+        tier         TEXT    NOT NULL,
+        starts_at    TEXT    NOT NULL,
+        expires_at   TEXT    NOT NULL,
+        source       TEXT    NOT NULL DEFAULT 'admin',
+        external_ref TEXT    UNIQUE,
+        created_at   TEXT    NOT NULL DEFAULT (datetime('now')),
+        cancelled_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_entitlements_player ON entitlements(player_id, expires_at);
+    `);
   }
 ];
 
@@ -208,6 +235,78 @@ function quarantine(kind, ref, raw) {
 
 function listCorruptRecords() {
   return db.prepare('SELECT id, kind, ref, sha256, length(raw) AS bytes, noted_at FROM corrupt_records ORDER BY id').all();
+}
+
+// ---------------------------------------------
+// AI narration metering and paid plans
+// ---------------------------------------------
+// Days are UTC dates ('2026-11-14'); timestamps are ISO strings.
+function recordAiUsage(ownerKey, day, { calls = 1, tokensIn = 0, tokensOut = 0 } = {}) {
+  db.prepare(`
+    INSERT INTO ai_usage (owner_key, day, calls, tokens_in, tokens_out) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(owner_key, day) DO UPDATE SET
+      calls = calls + excluded.calls, tokens_in = tokens_in + excluded.tokens_in, tokens_out = tokens_out + excluded.tokens_out
+  `).run(ownerKey, day, Math.max(0, Math.floor(calls)), Math.max(0, Math.floor(tokensIn)), Math.max(0, Math.floor(tokensOut)));
+}
+
+function recordAiDenied(ownerKey, day) {
+  db.prepare(`
+    INSERT INTO ai_usage (owner_key, day, denied) VALUES (?, ?, 1)
+    ON CONFLICT(owner_key, day) DO UPDATE SET denied = denied + 1
+  `).run(ownerKey, day);
+}
+
+// One row per day that has any, from fromDay (inclusive) to toDay (inclusive).
+function getAiUsage(ownerKey, fromDay, toDay = '9999-12-31') {
+  return db.prepare('SELECT day, calls, tokens_in AS tokensIn, tokens_out AS tokensOut, tokens_in + tokens_out AS tokens, denied FROM ai_usage WHERE owner_key = ? AND day >= ? AND day <= ? ORDER BY day')
+    .all(ownerKey, fromDay, toDay);
+}
+
+// Tokens used from a moment on (a paid period starts mid-day: the whole of
+// its first day counts, which errs in the game's favour by under a day).
+function sumAiTokens(ownerKey, fromDay) {
+  const row = db.prepare('SELECT COALESCE(SUM(tokens_in + tokens_out), 0) AS tokens FROM ai_usage WHERE owner_key = ? AND day >= ?').get(ownerKey, fromDay);
+  return row ? row.tokens : 0;
+}
+
+function pruneAiUsage(beforeDay) {
+  return db.prepare('DELETE FROM ai_usage WHERE day < ?').run(beforeDay).changes;
+}
+
+// Grants a plan for a period. externalRef (a payment or receipt id) makes a
+// grant idempotent: the same payment reported twice grants once.
+function grantEntitlement(playerId, tier, { startsAt, expiresAt, source = 'admin', externalRef = null } = {}) {
+  try {
+    const r = db.prepare('INSERT INTO entitlements (player_id, tier, starts_at, expires_at, source, external_ref) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(playerId, tier, startsAt, expiresAt, source, externalRef);
+    return { success: true, id: r.lastInsertRowid };
+  } catch (err) {
+    if (/UNIQUE/.test(err.message)) return { success: true, duplicate: true };
+    console.error('[DB] grantEntitlement error:', err.message);
+    return { success: false, error: 'Database error.' };
+  }
+}
+
+// The plan in force at a moment: the latest-ending one that has started,
+// has not expired and was not cancelled.
+function getActiveEntitlement(playerId, nowIso) {
+  return db.prepare(`
+    SELECT id, tier, starts_at AS startsAt, expires_at AS expiresAt, source, external_ref AS externalRef
+    FROM entitlements
+    WHERE player_id = ? AND starts_at <= ? AND expires_at > ? AND cancelled_at IS NULL
+    ORDER BY expires_at DESC, id DESC LIMIT 1
+  `).get(playerId, nowIso, nowIso) || null;
+}
+
+function listEntitlements(playerId) {
+  return db.prepare('SELECT id, tier, starts_at AS startsAt, expires_at AS expiresAt, source, external_ref AS externalRef, cancelled_at AS cancelledAt FROM entitlements WHERE player_id = ? ORDER BY id').all(playerId);
+}
+
+// Ends a plan now (a refund or chargeback). Returns how many rows changed.
+function cancelEntitlements(playerId, nowIso, { externalRef = null } = {}) {
+  return externalRef
+    ? db.prepare('UPDATE entitlements SET cancelled_at = ? WHERE player_id = ? AND external_ref = ? AND cancelled_at IS NULL').run(nowIso, playerId, externalRef).changes
+    : db.prepare('UPDATE entitlements SET cancelled_at = ? WHERE player_id = ? AND expires_at > ? AND cancelled_at IS NULL').run(nowIso, playerId, nowIso).changes;
 }
 
 const UNREADABLE_NOTICE = 'The saved game in this place could not be read. It has not been deleted: a copy was set aside and can be recovered by the game\'s keeper. Until then, a new story can begin here.';
@@ -807,6 +906,17 @@ module.exports = {
   getSaveRev,
   getLatestSave,
   listCorruptRecords,
+
+  // AI narration metering and plans
+  recordAiUsage,
+  recordAiDenied,
+  getAiUsage,
+  sumAiTokens,
+  pruneAiUsage,
+  grantEntitlement,
+  getActiveEntitlement,
+  listEntitlements,
+  cancelEntitlements,
 
   // Player sessions
   storePlayerSession,

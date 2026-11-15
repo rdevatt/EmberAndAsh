@@ -166,6 +166,16 @@ const el = {
 // =============================================
 let sessionRecoveryInProgress = false;
 
+// 'ios' or 'android' inside a store build (a native wrapper such as
+// Capacitor exposes its platform), '' in a browser.
+function emberPlatform() {
+  try {
+    const cap = window.Capacitor;
+    const p = String((cap && typeof cap.getPlatform === 'function' && cap.getPlatform()) || window.EMBER_PLATFORM || '').toLowerCase();
+    return p === 'ios' || p === 'android' ? p : '';
+  } catch (e) { return ''; }
+}
+
 async function apiCall(method, path, body = null) {
   const opts = {
     method,
@@ -175,6 +185,10 @@ async function apiCall(method, path, body = null) {
   if (client.sessionId) {
     opts.headers['x-session-id'] = client.sessionId;
   }
+  // An app-store build says so on every request; the server then serves the
+  // non-explicit version and prices plans for that store.
+  const platform = emberPlatform();
+  if (platform) opts.headers['x-ember-platform'] = platform;
 
   if (body) opts.body = JSON.stringify(body);
 
@@ -236,7 +250,7 @@ function applyPanels(data) {
     if (data.economy)     updateEconomyPanel(data.economy);
     if (data.rightPanel)  updateRightPanel(data.rightPanel);
     if (data.board)       updateBoardPanel(data.board);
-    if ('story' in data)  updateStoryPanel(data.story, data.narration);
+    if ('story' in data)  updateStoryPanel(data.story, data.narration, data.narrationNote);
     if (data.factions)    updateFactionsPanel(data.factions);
     if (data.party)       updatePartyPanel(data.party);
     if ('world' in data)  updateWorldPanel(data.world);

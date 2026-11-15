@@ -157,3 +157,66 @@ test('an intimate scene follows the player\'s words until they stop', async () =
   assert.equal(undress.scene.player.nude, true);
   assert.match(undress.output, /You undress and wash in the basin/, 'the player\'s action, in their words');
 });
+
+// ---------------------------------------------------------------
+// App-store builds are not explicit; the same account is on the web.
+// ---------------------------------------------------------------
+test('store builds: a request from an app-store build is held to non-explicit levels; the web is not', async () => {
+  const contentPrefs = require('../game/content-prefs');
+  const c = await guest();
+  await c.post('/settings/content', { adultConfirmed: true, prefs: { romance: 'mature', sexual: 'mature', nudity: 'mature', violence: 'mature' } });
+  const from = async (platform, route, method = 'GET', body) => {
+    const res = await fetch(base + route, { method, headers: { 'Content-Type': 'application/json', 'x-session-id': c.sessionId, ...(platform ? { 'x-ember-platform': platform } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return res.json();
+  };
+
+  const web = await from(null, '/settings/content');
+  assert.equal(web.ceiling, null);
+  assert.equal(level(web, 'sexual').effective, 'mature', 'the web version gives a declared adult what they chose');
+  assert.equal(level(web, 'nudity').art, 'mature');
+
+  for (const platform of ['ios', 'android', 'iOS']) {
+    const store = await from(platform, '/settings/content');
+    assert.equal(store.ceiling, 'store', platform);
+    assert.equal(level(store, 'sexual').effective, 'mild', 'implied, never explicit');
+    assert.equal(level(store, 'nudity').effective, 'mild');
+    assert.equal(level(store, 'nudity').art, 'off', 'no drawn nudity');
+    assert.equal(level(store, 'sexual').art, 'off');
+    assert.equal(level(store, 'sexual').requested, 'mature', 'the account\'s own choice is kept, not overwritten');
+    assert.match(level(store, 'sexual').limited, /app-store version/);
+    assert.equal(level(store, 'violence').effective, 'mature', 'violence is left alone (a mature age rating covers it)');
+    assert.equal(level(store, 'romance').effective, 'mature');
+  }
+  assert.equal((await from('windows', '/settings/content')).ceiling, null, 'an unknown platform is the web');
+
+  // The scene a store build is sent never draws the player nude.
+  const s = sessions.get(c.sessionId).state;
+  s.factions.wardens = 60; s.totalXP = ch.getXPForLevel(12);
+  const undressWeb = await from(null, '/action', 'POST', { input: 'I undress and wash in the basin' });
+  assert.equal(undressWeb.scene.player.nude, true);
+  const undressStore = await from('ios', '/action', 'POST', { input: 'I undress and wash in the basin again' });
+  // Undressed is a fact of the story either way; the artwork draws it by
+  // content.nudity, and at "off" it draws underclothes.
+  assert.equal(undressStore.scene.content.nudity, 'off', 'the store build is told to draw them covered');
+  assert.equal(undressWeb.scene.content.nudity, 'mature');
+
+  // Trying to raise it from inside a store build changes the request, not the effect.
+  const push = await from('android', '/settings/content', 'POST', { prefs: { sexual: 'mature' } });
+  assert.equal(level(push, 'sexual').effective, 'mild');
+  // And back on the web nothing was lost.
+  assert.equal(level(await from(null, '/settings/content'), 'sexual').effective, 'mature');
+
+  // The narrator's instructions follow the same rule.
+  contentPrefs.setCeilingProvider(() => 'store');
+  try {
+    const d = contentPrefs.narrationDirective(s);
+    assert.match(d, /Sexual themes: may be implied and sensual, never explicit/);
+    assert.doesNotMatch(d, /explicit sex between consenting adults/);
+    assert.match(d, /ABSOLUTE: never sexualise anyone under 18/, 'the fixed lines are unchanged');
+  } finally { contentPrefs.setCeilingProvider(null); }
+  assert.match(contentPrefs.narrationDirective(s), /explicit sex between consenting adults/);
+
+  // A whole deployment can be run non-explicit.
+  process.env.EMBER_CONTENT_CEILING = 'store';
+  try { assert.equal(contentPrefs.effectivePrefs(s, 'narration').sexual, 'mild'); } finally { delete process.env.EMBER_CONTENT_CEILING; }
+});

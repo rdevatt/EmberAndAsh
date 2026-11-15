@@ -305,13 +305,15 @@ function updateBoardPanel(board) {
 // ---------------------------------------------
 // Story, factions, party and combat-action panels
 // ---------------------------------------------
-function updateStoryPanel(story, narration) {
+function updateStoryPanel(story, narration, narrationNote) {
   const section = document.getElementById('section-story');
   if (!section) return;
   const mode = document.getElementById('narration-mode');
   if (mode) {
-    mode.textContent = narration === 'ai' ? '· AI narration' : narration === 'offline' ? '· offline narration' : '';
-    mode.title = narration === 'offline' ? 'The AI narrator is unavailable; the game engine narrates. Gameplay is unaffected.' : '';
+    // narrationNote is set when the AI is up but this account's allowance is spent.
+    mode.textContent = narration === 'ai' ? '· AI narration' : narrationNote ? '· AI narration used up' : narration === 'offline' ? '· offline narration' : '';
+    mode.title = narrationNote ? `${narrationNote} The game's own narrator tells the story meanwhile. See Narration plan in Settings.`
+      : narration === 'offline' ? 'The AI narrator is unavailable; the game engine narrates. Gameplay is unaffected.' : '';
   }
   if (!story) { section.classList.add('hidden'); return; }
   section.classList.remove('hidden');
@@ -753,9 +755,67 @@ function updateCharCount() {
   el.charCount.textContent = `${len} / 500`;
 }
 
+// ---------------------------------------------
+// Narration plan (Settings): which plan the account is on, what is left,
+// the plans on offer and which one fits how this player plays.
+// ---------------------------------------------
+function planChannel() {
+  // A store build names its platform; everything else is the web.
+  return emberPlatform() || 'web';
+}
+
+function renderPlan(data) {
+  const box = document.getElementById('plan-panel');
+  if (!box) return;
+  box.textContent = '';
+  const add = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; box.appendChild(n); return n; };
+  const turns = (tokens) => Math.max(0, Math.floor(tokens / (data.tokensPerTurn || 3500)));
+  const s = data.status;
+
+  add('div', 'plan-current', `${s.tierName}${s.guest ? ' (guest)' : ''}`);
+  if (s.monthly && s.monthly.allowance != null) {
+    add('div', 'plan-line', `This month: about ${turns(s.monthly.remaining)} of ${turns(s.monthly.allowance)} narrated turns left (renews ${new Date(s.monthly.periodEnd).toLocaleDateString()}).`);
+  } else if (s.monthly) {
+    add('div', 'plan-line', `No monthly limit (renews ${new Date(s.monthly.periodEnd).toLocaleDateString()}).`);
+  } else {
+    add('div', 'plan-line', `Today: about ${turns(s.daily.remaining)} of ${turns(s.daily.allowance)} AI-narrated turns left. It refills every day.`);
+  }
+  if (s.message) add('div', 'plan-line plan-warn', s.message);
+  add('div', 'plan-line dim', 'When a measure is used up the game goes on with its own narrator. Nothing else about play changes.');
+
+  const rec = data.recommendation;
+  const suggested = rec && rec.change !== 'none' ? rec.tier : null;
+  if (suggested) add('div', 'plan-line plan-suggest', rec.reason);
+
+  const list = add('div', 'plan-tiers');
+  for (const t of data.tiers) {
+    const row = document.createElement('div');
+    row.className = 'plan-tier' + (t.id === s.tier ? ' is-current' : '') + (t.id === suggested ? ' is-suggested' : '');
+    const name = document.createElement('span'); name.className = 'plan-tier-name'; name.textContent = t.name;
+    const what = document.createElement('span'); what.className = 'plan-tier-what';
+    what.textContent = t.unlimited ? 'no monthly limit' : t.paid ? `about ${t.turnsPerMonth.toLocaleString()} narrated turns a month` : `about ${t.turnsPerDay} narrated turns a day`;
+    const price = document.createElement('span'); price.className = 'plan-tier-price';
+    price.textContent = t.paid ? `$${t.price.list.toFixed(2)} a month` : 'free';
+    row.append(name, what, price);
+    const label = t.id === s.tier ? 'your plan' : t.id === suggested ? 'fits your play' : null;
+    if (label) { const tag = document.createElement('span'); tag.className = 'plan-tier-tag'; tag.textContent = label; row.appendChild(tag); }
+    list.appendChild(row);
+  }
+  const foot = !data.isLoggedIn ? 'Create a free account for a larger daily measure. Plans need an account.' : data.canBuy ? '' : 'Plans are not on sale yet.';
+  if (foot) add('div', 'plan-line dim', foot);
+}
+
+async function loadPlan() {
+  const box = document.getElementById('plan-panel');
+  if (!box) return;
+  const { ok, data } = await apiCall('GET', `/plan?channel=${planChannel()}`);
+  if (ok && data.success) renderPlan(data); else box.textContent = '';
+}
+
 function openSettings() {
   el.modalSettings.classList.remove('hidden');
   loadContentPrefs();
+  loadPlan();
   el.authStatus.textContent = client.isLoggedIn
     ? `Logged in as ${client.username}`
     : 'Guest session';

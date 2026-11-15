@@ -49,6 +49,25 @@ const CAPABILITY_NOTES = {
   romance: 'Romance needs a willing adult partner and earned rapport. "No" and "stop" always end a consensual scene.'
 };
 
+// App-store builds are non-explicit. Apple and Google do not carry explicit
+// sexual content, so a request that comes from a store build (or a whole
+// deployment run with EMBER_CONTENT_CEILING=store) is held to these levels
+// whatever the account asks for. The account's own choices are kept as they
+// are and apply in full on the web. Violence, horror and language are left
+// alone: stores allow them under a mature age rating.
+const STORE_CEILING = {
+  narration: { nudity: 'mild', sexual: 'mild' },
+  offline:   { nudity: 'mild', sexual: 'mild' },
+  art:       { nudity: 'off',  sexual: 'off' }
+};
+// The server says whether the request being served is from a store build.
+let ceilingProvider = null;
+function setCeilingProvider(fn) { ceilingProvider = typeof fn === 'function' ? fn : null; }
+function activeCeiling() {
+  if (process.env.EMBER_CONTENT_CEILING === 'store') return 'store';
+  try { return ceilingProvider && ceilingProvider() === 'store' ? 'store' : null; } catch (e) { return null; }
+}
+
 function clampLevel(v) { return LEVELS.includes(v) ? v : null; }
 
 function ensurePrefs(state) {
@@ -91,6 +110,8 @@ function effectivePrefs(state, target = 'narration') {
     if (c === 'sexual' && RANK[lvl] > RANK[out.romance || want.romance]) lvl = out.romance || want.romance;
     const cap = RENDERER_CAPS[target] && RENDERER_CAPS[target][c];
     if (cap) lvl = minLevel(lvl, cap);
+    const store = activeCeiling() === 'store' && (STORE_CEILING[target] || STORE_CEILING.narration)[c];
+    if (store) lvl = minLevel(lvl, store);
     out[c] = lvl;
   }
   // Minors: no romance beyond mild friendship, no sexual themes, no nudity — ever.
@@ -121,11 +142,18 @@ function describe(state) {
   const eff = effectivePrefs(state, 'narration');
   const art = effectivePrefs(state, 'art');
   const el = eligibility(state);
+  const ceiling = activeCeiling();
+  const storeHeld = (c) => ceiling === 'store' && STORE_CEILING.narration[c] && RANK[ensurePrefs(state)[c]] > RANK[STORE_CEILING.narration[c]];
   return {
+    ceiling,
     categories: CATEGORIES.map(c => ({
       key: c, label: LABELS[c], requested: ensurePrefs(state)[c], effective: eff[c], art: art[c],
       gated: !!ADULT_GATED[c], note: CAPABILITY_NOTES[c] || null,
-      limited: eff[c] !== ensurePrefs(state)[c] ? (ADULT_GATED[c] && !el.eligible ? 'needs an adult player and an adult character' : 'limited by what the game can show') : null
+      limited: eff[c] !== ensurePrefs(state)[c]
+        ? (ADULT_GATED[c] && !el.eligible ? 'needs an adult player and an adult character'
+          : storeHeld(c) ? 'the app-store version is not explicit; your choice applies in full in the web version'
+            : 'limited by what the game can show')
+        : null
     })),
     eligibility: { ...el, notice: 'Adult confirmation is a self-declaration, not verified age assurance.' }
   };
@@ -216,6 +244,7 @@ function inherit(fromState, toState) {
 module.exports = {
   applyAccountSettings, inherit,
   CATEGORIES, LEVELS, LABELS, DEFAULTS, RANK, RENDERER_CAPS, CAPABILITY_NOTES,
+  STORE_CEILING, setCeilingProvider, activeCeiling,
   ensurePrefs, effectivePrefs, updatePrefs, eligibility, describe, narrationDirective,
   isCoercive, isStop, isMinorNpc
 };

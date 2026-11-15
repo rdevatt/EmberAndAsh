@@ -31,16 +31,23 @@ function worldPanel(state) {
   };
 }
 
+// narration: 'ai' or 'offline'. narrationNote says why when the reason is the
+// player's own allowance (so the page can say so, and when it refills).
+function narrationFields() {
+  const st = getNarrationStatus();
+  return { narration: st.mode, narrationNote: st.quota ? st.reason : null };
+}
+
 function extraPanels(state, inCreation) {
   if (inCreation || !state.character || !state.character.region) {
-    return { story: null, factions: null, abilities: [], party: [], narration: getNarrationStatus().mode };
+    return { story: null, factions: null, abilities: [], party: [], ...narrationFields() };
   }
   return {
     story:     campaign.buildStoryPanel(state),
     factions:  factions.buildFactionPanel(state),
     abilities: tactics.buildAbilityList(state),
     party:     (state.companions || []).map(c => ({ name: c.name, role: c.role, loyalty: c.loyalty, hired: !!c.hired })),
-    narration: getNarrationStatus().mode,
+    ...narrationFields(),
     world:     worldPanel(state),
     portrait:  safePortrait(state),
     potions:   (state.inventory || []).filter(i => /healing potion/.test(typeof i === 'string' ? i : i.name)).length,

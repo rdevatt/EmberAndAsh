@@ -59,7 +59,7 @@ function getGroqClient() {
 }
 // The model is configurable (GROQ_MODEL). Providers retire models; if the
 // chosen one is gone, the next that works is used and remembered.
-const MODEL_CANDIDATES = [process.env.GROQ_MODEL, 'qwen/qwen3.8-27b', 'qwen/qwen3.6-27b', 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile'].filter(Boolean);
+const MODEL_CANDIDATES = require('./models').modelCandidates();
 let MODEL = MODEL_CANDIDATES[0];
 function modelExtras(model) {
   if (/qwen3/i.test(model)) return { reasoning_format: 'hidden' };      // no visible "thinking"
@@ -342,6 +342,9 @@ const aiHealth = { disabledUntil: 0, reason: null, failures: 0, lastError: null,
 function getNarrationStatus() {
   if (isOfflineMode()) return { mode: 'offline', reason: process.env.GROQ_API_KEY ? 'disabled by NARRATIVE_OFFLINE' : 'no GROQ_API_KEY set' };
   if (Date.now() < aiHealth.disabledUntil) return { mode: 'offline', reason: aiHealth.reason, retryInSeconds: Math.ceil((aiHealth.disabledUntil - Date.now()) / 1000) };
+  // The AI is up, but this account's allowance is spent.
+  const held = usageGate && usageGate.peek ? usageGate.peek() : null;
+  if (held) return { mode: 'offline', reason: held.message, quota: true, resetsAt: held.resetsAt };
   return { mode: 'ai', reason: null };
 }
 
@@ -372,12 +375,46 @@ function sanitizeNarrative(text) {
   return t.length > 2400 ? t.slice(0, 2400).replace(/\s+\S*$/, '') + '…' : t;
 }
 
+// Per-account allowance (server/narration-meter.js). The narrator asks
+// before each AI call and reports what each call used; with no gate set
+// (scripts, unit tests) calls are simply made.
+let usageGate = null;
+function setUsageGate(gate) { usageGate = gate || null; }
+
+// The most one call may send (system prompt + recent exchanges + this turn),
+// in characters — about four to a token. Together with MAX_TOKENS this is
+// the cap on what a single turn can cost. Oldest exchanges go first; the
+// turn itself is only cut if it alone is over the limit.
+const MAX_PROMPT_CHARS = parseInt(process.env.EMBER_MAX_PROMPT_CHARS || '24000', 10);
+function fitToBudget(system, history, prompt, budget = MAX_PROMPT_CHARS) {
+  const size = (h) => h.reduce((n, m) => n + String(m.content || '').length, 0);
+  let h = Array.isArray(history) ? history.slice() : [];
+  while (h.length && system.length + size(h) + prompt.length > budget) h = h.slice(h.length > 1 ? 2 : 1);   // drop the oldest exchange
+  let p = prompt;
+  const room = Math.max(2000, budget - system.length - size(h));
+  if (p.length > room) {
+    const head = Math.floor(room * 0.6), tail = room - head - 40;
+    p = `${p.slice(0, head)}\n[... trimmed for length ...]\n${p.slice(-tail)}`;
+  }
+  return { history: h, prompt: p };
+}
+
 async function callGroq(prompt, systemOverride = null, history = []) {
   if (isOfflineMode()) {
     return { success: false, offline: true, text: '', error: 'offline', tokens: 0 };
   }
   if (Date.now() < aiHealth.disabledUntil) {
     return { success: false, offline: true, text: '', error: aiHealth.reason, tokens: 0 };
+  }
+  // Out of allowance: not an error and not an outage. The caller narrates
+  // the turn with the game's own narrator.
+  const allowance = usageGate ? usageGate.check() : { allow: true };
+  if (!allowance.allow) {
+    return { success: false, offline: true, quota: true, quotaMessage: allowance.message || null, quotaFirstToday: !!allowance.firstToday, text: '', error: 'allowance', tokens: 0 };
+  }
+  {
+    const fitted = fitToBudget(systemOverride || SYSTEM_PROMPT, history, String(prompt || ''));
+    history = fitted.history; prompt = fitted.prompt;
   }
   try {
     // Our own deadline, in case a client or proxy never answers.
@@ -410,6 +447,8 @@ async function callGroq(prompt, systemOverride = null, history = []) {
       }
       if (!ok) throw err;
     }
+    // Whatever comes of the reply, the tokens were spent: charge them.
+    if (usageGate) { try { usageGate.record(response && response.usage); } catch (e) { console.error('[Narrative] usage not recorded:', e.message); } }
     const raw = response && response.choices && response.choices[0] && response.choices[0].message && response.choices[0].message.content;
     const text = typeof raw === 'string' ? sanitizeNarrative(raw) : '';
     if (text.length < 2) throw Object.assign(new Error('Malformed or empty AI response'), { status: 'malformed' });
@@ -872,6 +911,11 @@ async function processNarrative(state, playerInput, events = []) {
     if (aiResult.declined) {
       aiResult.text += '\n\n[The AI narrator declined to write this scene. The game\'s own narrator has told it instead; nothing about what happened has changed.]';
     }
+    // Said once, on the turn the allowance runs out; the status line by the
+    // story shows it from then on.
+    if (aiResult.quota && aiResult.quotaFirstToday && aiResult.quotaMessage) {
+      aiResult.text += `\n\n[${aiResult.quotaMessage} Until then the game's own narrator tells the story; nothing else about play changes. See "Narration plan" in Settings.]`;
+    }
   }
   stats.turns++;
 
@@ -949,6 +993,8 @@ module.exports = {
   callGroq,
   isOfflineMode,
   getNarrationStatus,
+  setUsageGate,
+  fitToBudget,
   sanitizeNarrative,
   isRefusal,
   __setGroqClientForTests,
