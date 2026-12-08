@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ember and Ash</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- =============================================
+       HEADER
+  ============================================= -->
+  <header id="header">
+    <div id="header-left">
+      <span id="game-title">EMBER AND ASH</span>
+    </div>
+    <div id="header-center">
+      <span id="location-display">—</span>
+    </div>
+    <div id="header-right">
+      <button class="header-btn" id="btn-journal"  title="Journal: map, quests, skills, trade, companions, politics, chronicle, crafting, narrator" aria-haspopup="dialog">JOURNAL</button>
+      <button class="header-btn" id="btn-saves"    title="Save Slots">SAVES</button>
+      <button class="header-btn" id="btn-save"     title="Quick Save">SAVE</button>
+      <button class="header-btn" id="btn-settings" title="Settings">⚙</button>
+    </div>
+  </header>
+
+
+  <!-- =============================================
+       MAIN LAYOUT — THREE PANELS
+  ============================================= -->
+  <main id="main-layout">
+
+    <!-- LEFT PANEL — Character -->
+    <aside id="panel-left">
+
+      <section class="panel-section" id="section-identity">
+        <div class="panel-label">CHARACTER</div>
+        <div id="portrait-holder" class="portrait-holder"></div>
+        <div id="road-meter" class="road-meter hidden" title="The road you walk">
+          <div class="road-track"><div class="road-marker" id="road-marker"></div></div>
+          <div class="road-label small" id="road-label"></div>
+        </div>
+        <div id="char-name" class="hidden"></div>
+        <div id="char-age" class="dim small"></div>
+        <div id="char-titles" class="small"></div>
+        <div id="char-level">Level 1</div>
+        <div id="char-background" class="dim">—</div>
+        <div id="char-description" class="dim small">—</div>
+      </section>
+
+      <section class="panel-section" id="section-resources">
+        <div class="resource-row">
+          <span class="res-label">HP</span>
+          <div class="bar-track"><div class="bar-fill bar-hp" id="bar-hp"></div></div>
+          <span class="res-value" id="val-hp">—</span>
+        </div>
+        <div class="resource-row">
+          <span class="res-label">MP</span>
+          <div class="bar-track"><div class="bar-fill bar-mp" id="bar-mp"></div></div>
+          <span class="res-value" id="val-mp">—</span>
+        </div>
+        <div class="resource-row">
+          <span class="res-label">ST</span>
+          <div class="bar-track"><div class="bar-fill bar-st" id="bar-st"></div></div>
+          <span class="res-value" id="val-st">—</span>
+        </div>
+      </section>
+
+      <section class="panel-section" id="section-stats">
+        <div class="panel-label">ATTRIBUTES</div>
+        <div class="stats-grid">
+          <div class="stat-cell"><span class="stat-name">STR</span><span class="stat-val" id="stat-str">—</span></div>
+          <div class="stat-cell"><span class="stat-name">DEX</span><span class="stat-val" id="stat-dex">—</span></div>
+          <div class="stat-cell"><span class="stat-name">VIT</span><span class="stat-val" id="stat-vit">—</span></div>
+          <div class="stat-cell"><span class="stat-name">INT</span><span class="stat-val" id="stat-int">—</span></div>
+          <div class="stat-cell"><span class="stat-name">WIS</span><span class="stat-val" id="stat-wis">—</span></div>
+          <div class="stat-cell"><span class="stat-name">CHA</span><span class="stat-val" id="stat-cha">—</span></div>
+        </div>
+        <div id="free-points-banner" class="hidden">
+          <span id="free-points-count">0</span> FREE POINT(S) — type "spend point on [stat]"
+        </div>
+      </section>
+
+      <section class="panel-section" id="section-progression">
+        <div class="panel-label">PROGRESSION</div>
+        <div id="xp-display" class="dim small">XP: 0</div>
+        <div id="class-display" class="dim">No class yet</div>
+        <div id="profession-display" class="dim">No profession yet</div>
+      </section>
+
+      <section class="panel-section" id="section-gear">
+        <div class="panel-label">GEAR</div>
+        <div id="gear-weapon" class="dim small">Unarmed</div>
+        <div id="gear-armor"  class="dim small">Unarmored</div>
+      </section>
+
+      <section class="panel-section hidden" id="section-crafted-gear">
+        <div class="panel-label">CRAFTED ITEMS</div>
+        <div id="crafted-gear-list" class="dim small">Nothing crafted yet.</div>
+        <div class="crafted-gear-hint dim small" style="margin-top:4px">Type "equip [item]" or "sell [item]"</div>
+      </section>
+
+      <section class="panel-section" id="section-inventory">
+        <div class="panel-label">CARRYING</div>
+        <div id="inventory-list" class="dim small">Nothing.</div>
+      </section>
+
+      <section class="panel-section" id="section-economy">
+        <div class="panel-label">WEALTH</div>
+        <div id="coin-display" class="dim">0 copper</div>
+        <div id="reputation-display" class="dim small">Unknown</div>
+      </section>
+
+      <section class="panel-section hidden" id="section-companions">
+        <div class="panel-label">COMPANIONS</div>
+        <div id="companions-list" class="dim small">None.</div>
+      </section>
+
+      <section class="panel-section hidden" id="section-factions">
+        <div class="panel-label">FACTIONS</div>
+        <div id="factions-list" class="small"></div>
+      </section>
+
+      <section class="panel-section" id="section-commands">
+        <div class="panel-label">COMMANDS</div>
+        <div id="commands-list" class="small">
+          <div class="commands-category">Story &amp; World</div>
+          <ul class="commands-ul">
+            <li>story</li>
+            <li>talk to [name]</li>
+            <li>confront [boss]</li>
+            <li>choose [number]</li>
+            <li>explore · explore [place]</li>
+            <li>gather</li>
+            <li>factions</li>
+          </ul>
+
+          <div class="commands-category">Crafting</div>
+          <ul class="commands-ul">
+            <li>recipes · materials</li>
+            <li>craft / forge / brew [item]</li>
+          </ul>
+
+          <div class="commands-category">Basics</div>
+          <ul class="commands-ul">
+            <li>help</li>
+            <li>check stats</li>
+            <li>spend point on [str|dex|vit|int|wis|cha]</li>
+            <li>rest</li>
+            <li>make camp</li>
+            <li>rent a room at the inn</li>
+          </ul>
+
+          <div class="commands-category">Trade</div>
+          <ul class="commands-ul">
+            <li>shop</li>
+            <li>buy [item]</li>
+            <li>drink potion</li>
+          </ul>
+
+          <div class="commands-category">Inventory &amp; Gear</div>
+          <ul class="commands-ul">
+            <li>backpack</li>
+            <li>equip [item]</li>
+            <li>unequip [item]</li>
+            <li>sell [item]</li>
+            <li>drop [item]</li>
+            <li>take [item]</li>
+            <li>loot the body</li>
+            <li>recover gear</li>
+          </ul>
+
+          <div class="commands-category">Combat</div>
+          <ul class="commands-ul">
+            <li>attack [target]</li>
+            <li>defend</li>
+            <li>abilities · [ability name]</li>
+            <li>cast [spell] at [target]</li>
+            <li>drink potion · drink mana potion</li>
+            <li>flee</li>
+            <li>inspect</li>
+          </ul>
+
+          <div class="commands-category">Quests &amp; Travel</div>
+          <ul class="commands-ul">
+            <li>check board</li>
+            <li>accept quest [number]</li>
+            <li>quests</li>
+            <li>abandon quest [number]</li>
+            <li>map</li>
+            <li>travel to [region]</li>
+          </ul>
+
+          <div class="commands-category">Companions</div>
+          <ul class="commands-ul">
+            <li>companions</li>
+            <li>recruit [name]</li>
+            <li>hire a sellsword</li>
+            <li>dismiss [name]</li>
+          </ul>
+        </div>
+      </section>
+
+    </aside>
+
+
+    <!-- CENTER PANEL — Story -->
+    <section id="panel-center">
+
+      <div id="scene-stage" class="hidden">
+        <div id="scene-holder" aria-live="off"></div>
+        <div id="scene-bar">
+          <span id="scene-caption" class="dim small"></span>
+          <span>
+            <button id="btn-scene-still" type="button" class="quick-btn" title="Turn scene animation off/on">Still</button>
+            <button id="btn-scene-hide" type="button" class="quick-btn" title="Hide or show the illustrated scene">Hide art</button>
+          </span>
+        </div>
+      </div>
+
+      <div id="story-output">
+        <div id="story-content"></div>
+      </div>
+
+      <!-- =============================================
+           CHARACTER CREATION WIZARD
+           Shown during creation phases 1-4.
+           Hidden once creation is complete.
+      ============================================= -->
+      <div id="creation-wizard" class="hidden">
+
+        <!-- Step 1: Name / Age / Gender -->
+        <div id="cw-step-1" class="cw-step hidden">
+          <div class="cw-header">
+            <span class="cw-step-label">CHAPTER ONE</span>
+            <span class="cw-step-title">Who are you?</span>
+          </div>
+          <div class="cw-body">
+            <div class="cw-field">
+              <label class="cw-label">NAME <span class="cw-label-note">(optional — leave blank to remain nameless)</span></label>
+              <input type="text" id="cw-name" aria-label="Character name" class="cw-text-input" placeholder="Enter a name..." maxlength="40" autocomplete="off" spellcheck="false" />
+            </div>
+            <div class="cw-field-row">
+              <div class="cw-field cw-field-age">
+                <label class="cw-label">AGE</label>
+                <div class="cw-scroll-list" id="cw-age-list" tabindex="0"></div>
+              </div>
+              <div class="cw-field cw-field-gender">
+                <label class="cw-label">GENDER</label>
+                <div class="cw-gender-btns">
+                  <button class="cw-gender-btn" data-value="male">MALE</button>
+                  <button class="cw-gender-btn" data-value="female">FEMALE</button>
+                  <button class="cw-gender-btn" data-value="other">OTHER</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="cw-footer">
+            <div id="cw-step1-error" class="cw-error hidden">Please select an age and gender.</div>
+            <button class="cw-btn-next" id="cw-next-1">CONTINUE →</button>
+          </div>
+        </div>
+
+        <!-- Step 2: Physical Description -->
+        <div id="cw-step-2" class="cw-step hidden">
+          <div class="cw-header">
+            <span class="cw-step-label">CHAPTER TWO</span>
+            <span class="cw-step-title">Describe yourself</span>
+          </div>
+          <div class="cw-body">
+            <div class="cw-field-row">
+              <div class="cw-field cw-field-height">
+                <label class="cw-label">HEIGHT</label>
+                <div class="cw-scroll-list" id="cw-height-list" tabindex="0"></div>
+              </div>
+              <div class="cw-field cw-field-build">
+                <label class="cw-label">BUILD</label>
+                <div class="cw-scroll-list" id="cw-build-list" tabindex="0"></div>
+              </div>
+            </div>
+            <div class="cw-field">
+              <label class="cw-label">
+                DISTINGUISHING FEATURES
+                <span class="cw-label-note"> — scars, marks, hair, eyes, anything notable</span>
+              </label>
+              <textarea id="cw-features" aria-label="Defining features" class="cw-textarea" placeholder="Describe any defining features... or leave blank." rows="3" maxlength="300" spellcheck="true"></textarea>
+            </div>
+          </div>
+          <div class="cw-footer">
+            <button class="cw-btn-back" id="cw-back-2">← BACK</button>
+            <button class="cw-btn-next" id="cw-next-2">CONTINUE →</button>
+          </div>
+        </div>
+
+        <!-- Step 3: Background -->
+        <div id="cw-step-3" class="cw-step hidden">
+          <div class="cw-header">
+            <span class="cw-step-label">CHAPTER THREE</span>
+            <span class="cw-step-title">Where did you come from?</span>
+          </div>
+          <div class="cw-body">
+            <div class="cw-field">
+              <label class="cw-label">
+                BACKGROUND
+                <span class="cw-label-note"> — or describe your history in the box below</span>
+              </label>
+              <div class="cw-scroll-list cw-scroll-list-tall" id="cw-background-list" tabindex="0"></div>
+            </div>
+            <div class="cw-field">
+              <label class="cw-label">OR DESCRIBE YOUR HISTORY <span class="cw-label-note">(overrides selection above)</span></label>
+              <textarea id="cw-bg-freeform" aria-label="Your own background, in your words" class="cw-textarea" placeholder='e.g. "I spent years hunting game in the forest..." or "I served in the army for a decade..."' rows="2" maxlength="300" spellcheck="true"></textarea>
+            </div>
+          </div>
+          <div class="cw-footer">
+            <div id="cw-step3-error" class="cw-error hidden">Select a background or describe your history.</div>
+            <button class="cw-btn-back" id="cw-back-3">← BACK</button>
+            <button class="cw-btn-next" id="cw-next-3">CONTINUE →</button>
+          </div>
+        </div>
+
+        <!-- Step 4: Starting Environment -->
+        <div id="cw-step-4" class="cw-step hidden">
+          <div class="cw-header">
+            <span class="cw-step-label">CHAPTER FOUR</span>
+            <span class="cw-step-title">Where does your story begin?</span>
+          </div>
+          <div class="cw-body">
+            <div class="cw-env-grid" id="cw-env-grid"></div>
+          </div>
+          <div class="cw-footer">
+            <div id="cw-step4-error" class="cw-error hidden">Choose a starting environment.</div>
+            <button class="cw-btn-back" id="cw-back-4">← BACK</button>
+            <button class="cw-btn-next" id="cw-next-4">BEGIN →</button>
+          </div>
+        </div>
+
+      </div><!-- /#creation-wizard -->
+
+      <div id="combat-actions" class="combat-actions" aria-label="Combat actions"></div>
+      <div id="input-area" class="hidden">
+        <div id="input-wrapper">
+          <textarea
+            id="player-input" aria-label="What do you do?"
+            placeholder="What do you do?"
+            rows="3"
+            maxlength="500"
+            autocomplete="off"
+            spellcheck="true"
+          ></textarea>
+          <button id="btn-submit">▶</button>
+        </div>
+        <div id="input-meta">
+          <span id="char-count">0 / 500</span>
+          <span id="action-hint" class="dim">Enter to submit · Shift+Enter for new line</span>
+        </div>
+      </div>
+
+    </section>
+
+
+    <!-- RIGHT PANEL — World -->
+    <aside id="panel-right">
+
+      <section class="panel-section hidden" id="section-story">
+        <div class="panel-label">MAIN STORY <span id="narration-mode" class="narration-mode"></span></div>
+        <div id="story-chapter" class="threat-name">—</div>
+        <div id="story-objective" class="dim small">—</div>
+        <div id="story-choices" class="story-choices"></div>
+        <div id="world-line" class="dim small"></div>
+        <div id="after-ending" class="story-choices hidden">
+          <div class="small" style="color:var(--text-gold)">The tale of the Ember is told. What now?</div>
+          <button type="button" class="choice-btn" id="btn-after-continue">Continue as this character</button>
+          <button type="button" class="choice-btn" id="btn-after-same">New character in this world (years later)</button>
+          <button type="button" class="choice-btn" id="btn-after-new">Start an entirely new world</button>
+        </div>
+        <div class="quick-actions">
+          <button class="quick-btn" data-cmd="story" type="button">Journal</button>
+          <button class="quick-btn" data-cmd="explore" type="button">Explore</button>
+          <button class="quick-btn" data-cmd="map" type="button">Map</button>
+          <button class="quick-btn" data-cmd="shop" type="button">Shop</button>
+          <button class="quick-btn" data-cmd="chronicle" type="button">Chronicle</button>
+          <button class="quick-btn" data-cmd="sagas" type="button">Sagas</button>
+        </div>
+      </section>
+
+      <section class="panel-section" id="section-threat">
+        <div class="panel-label" id="threat-label">SURROUNDINGS</div>
+
+        <!-- Enemy display — shown during combat -->
+        <div id="enemy-display" class="hidden">
+          <div id="enemy-name" class="threat-name">—</div>
+          <div id="enemy-desc" class="dim small">—</div>
+          <div class="resource-row" style="margin-top:8px">
+            <span class="res-label">HP</span>
+            <div class="bar-track"><div class="bar-fill bar-enemy" id="bar-enemy"></div></div>
+            <span class="res-value" id="enemy-hp-label">—</span>
+          </div>
+          <div id="enemy-behavior" class="dim small">—</div>
+        </div>
+
+        <!-- NPC display — shown during social scenes -->
+        <div id="npc-display" class="hidden">
+          <div id="npc-name" class="threat-name">—</div>
+          <div id="npc-rapport" class="dim small">—</div>
+        </div>
+
+        <!-- Neutral — no combat, no NPC -->
+        <div id="neutral-display">
+          <div id="scene-context-display" class="dim small">Exploring</div>
+          <div id="ambient-threats" class="dim small" style="margin-top:6px">—</div>
+        </div>
+
+      </section>
+
+      <section class="panel-section" id="section-location">
+        <div class="panel-label">LOCATION</div>
+        <div id="location-name" class="dim">—</div>
+        <div id="location-desc" class="dim small">—</div>
+      </section>
+
+      <section class="panel-section" id="section-summary">
+        <div class="panel-label">STORY SO FAR</div>
+        <div id="story-summary" class="dim small">Your story has just begun.</div>
+      </section>
+
+      <section class="panel-section hidden" id="section-deathgear">
+        <div class="panel-label">⚠ GEAR AT DEATH SITE</div>
+        <div id="death-gear-location" class="dim small">—</div>
+        <div class="dim small">Type "recover gear" to retrieve it.</div>
+      </section>
+
+      <!-- Bounty board section -->
+      <section class="panel-section hidden" id="section-board">
+        <div class="panel-label" id="board-label">BOUNTY BOARD</div>
+        <div id="active-quests-wrap" class="hidden">
+          <div class="dim small" style="margin-bottom:4px;color:var(--gold)">ACTIVE</div>
+          <div id="active-quests-list"></div>
+        </div>
+        <div id="board-quests-wrap" style="margin-top:10px">
+          <div class="dim small" style="margin-bottom:4px">AVAILABLE</div>
+          <div id="board-quests-list"></div>
+          <div class="dim small" style="margin-top:6px">Say "accept quest 1", "take the hunt quest", etc.</div>
+        </div>
+      </section>
+
+    </aside>
+
+  </main>
+
+
+  <!-- =============================================
+       SETTINGS MODAL
+  ============================================= -->
+  <div id="modal-settings" class="modal hidden" role="dialog" aria-modal="true" aria-label="Settings">
+    <div class="modal-box">
+      <div class="modal-title">SETTINGS</div>
+
+      <div class="modal-title" style="font-size:12px">NARRATION PLAN</div>
+      <div id="plan-panel" class="plan-panel small" aria-live="polite"></div>
+
+      <div class="modal-divider"></div>
+
+      <div class="modal-title" style="font-size:12px">MATURE CONTENT</div>
+      <div class="modal-note dim small">
+        Choose what the story and artwork show. These change how things are described and drawn — never what happens.
+      </div>
+      <label class="adult-confirm small">
+        <input type="checkbox" id="toggle-adult" />
+        I am 18 or older. <span class="dim">(A self-declaration — not verified age assurance. Required for nudity, sexual themes and mature romance; your character must also be an adult.)</span>
+      </label>
+      <div id="content-prefs" class="content-prefs" role="group" aria-label="Mature content settings"></div>
+      <div id="content-prefs-note" class="modal-note dim small"></div>
+      <input type="checkbox" id="toggle-nsfw" class="hidden" aria-hidden="true" tabindex="-1" />
+
+      <div class="modal-divider"></div>
+
+      <div class="modal-row">
+        <span>Account</span>
+        <div id="auth-status" class="dim small">Guest session</div>
+      </div>
+
+      <div id="auth-forms">
+        <div id="form-login" class="auth-form">
+          <input type="text"     id="input-username" aria-label="Username" placeholder="Username" autocomplete="username" />
+          <input type="password" id="input-password" aria-label="Password" placeholder="Password" autocomplete="current-password" />
+          <label class="remember-me-label">
+            <input type="checkbox" id="check-remember-me" />
+            Remember me
+          </label>
+          <div class="auth-buttons">
+            <button class="modal-btn" id="btn-login">LOG IN</button>
+            <button class="modal-btn secondary" id="btn-show-register">REGISTER</button>
+          </div>
+          <div id="auth-error" class="error-msg hidden">—</div>
+        </div>
+
+        <div id="form-logout" class="auth-form hidden">
+          <div class="auth-buttons">
+            <button class="modal-btn secondary" id="btn-logout">LOG OUT</button>
+          </div>
+        </div>
+
+        <div id="form-register" class="auth-form hidden">
+          <input type="text"     id="input-reg-username" aria-label="New username" placeholder="Username (3-20 chars)" />
+          <input type="password" id="input-reg-password" aria-label="New password" placeholder="Password (at least 8 characters)" autocomplete="new-password" />
+          <input type="email"    id="input-reg-email" aria-label="Email (optional)"    placeholder="Email (optional)" />
+          <div class="auth-buttons">
+            <button class="modal-btn" id="btn-register">CREATE ACCOUNT</button>
+            <button class="modal-btn secondary" id="btn-show-login">BACK</button>
+          </div>
+          <div id="reg-error" class="error-msg hidden">—</div>
+        </div>
+      </div>
+
+      <div class="modal-divider"></div>
+      <div style="display:flex;gap:10px;justify-content:center">
+        <button class="modal-btn secondary" id="btn-close-settings">CLOSE</button>
+        <button class="modal-btn danger"    id="btn-reset-game">NEW GAME</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- =============================================
+       SAVES MODAL
+  ============================================= -->
+  <div id="modal-journal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="journal-title">
+    <div class="modal-box modal-box-wide journal-box">
+      <div class="modal-title" id="journal-title">JOURNAL</div>
+      <div class="journal-tabs" role="tablist" aria-label="Journal pages">
+        <button class="journal-tab" role="tab" data-tab="map" id="jtab-map" aria-controls="journal-body" aria-selected="true">Map</button>
+        <button class="journal-tab" role="tab" data-tab="quests" id="jtab-quests" aria-controls="journal-body" aria-selected="false" tabindex="-1">Quests</button>
+        <button class="journal-tab" role="tab" data-tab="skills" id="jtab-skills" aria-controls="journal-body" aria-selected="false" tabindex="-1">Skills</button>
+        <button class="journal-tab" role="tab" data-tab="trade" id="jtab-trade" aria-controls="journal-body" aria-selected="false" tabindex="-1">Trade</button>
+        <button class="journal-tab" role="tab" data-tab="companions" id="jtab-companions" aria-controls="journal-body" aria-selected="false" tabindex="-1">Companions</button>
+        <button class="journal-tab" role="tab" data-tab="politics" id="jtab-politics" aria-controls="journal-body" aria-selected="false" tabindex="-1">Politics</button>
+        <button class="journal-tab" role="tab" data-tab="chronicle" id="jtab-chronicle" aria-controls="journal-body" aria-selected="false" tabindex="-1">Chronicle</button>
+        <button class="journal-tab" role="tab" data-tab="crafting" id="jtab-crafting" aria-controls="journal-body" aria-selected="false" tabindex="-1">Crafting</button>
+        <button class="journal-tab" role="tab" data-tab="ai" id="jtab-ai" aria-controls="journal-body" aria-selected="false" tabindex="-1">Narrator</button>
+      </div>
+      <div id="journal-body" class="journal-body" role="tabpanel" tabindex="0" aria-live="polite">Loading…</div>
+      <div class="modal-btns"><button class="modal-btn secondary" id="btn-close-journal">CLOSE</button></div>
+    </div>
+  </div>
+
+  <div id="modal-saves" class="modal hidden" role="dialog" aria-modal="true" aria-label="Saves and worlds">
+    <div class="modal-box modal-box-wide">
+      <div class="modal-title">SAVE SLOTS</div>
+      <div id="save-slots-container">
+        <div class="save-slot" id="save-slot-1">
+          <div class="save-slot-num">SLOT 1</div>
+          <div class="save-slot-info dim">Loading...</div>
+          <div class="save-slot-btns">
+            <button class="modal-btn save-slot-load" data-slot="1">LOAD</button>
+            <button class="modal-btn secondary save-slot-save" data-slot="1">SAVE HERE</button>
+          </div>
+        </div>
+        <div class="save-slot" id="save-slot-2">
+          <div class="save-slot-num">SLOT 2</div>
+          <div class="save-slot-info dim">Loading...</div>
+          <div class="save-slot-btns">
+            <button class="modal-btn save-slot-load" data-slot="2">LOAD</button>
+            <button class="modal-btn secondary save-slot-save" data-slot="2">SAVE HERE</button>
+          </div>
+        </div>
+        <div class="save-slot" id="save-slot-3">
+          <div class="save-slot-num">SLOT 3</div>
+          <div class="save-slot-info dim">Loading...</div>
+          <div class="save-slot-btns">
+            <button class="modal-btn save-slot-load" data-slot="3">LOAD</button>
+            <button class="modal-btn secondary save-slot-save" data-slot="3">SAVE HERE</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-divider"></div>
+      <div class="modal-title" style="font-size:12px">WORLDS &amp; CHARACTERS</div>
+      <div id="worlds-list" class="small dim">Loading…</div>
+      <div class="modal-note dim small" id="saves-guest-note" style="display:none">
+        Log in to use multiple save slots. Guest sessions use a single auto-save.
+      </div>
+      <div class="modal-divider"></div>
+      <button class="modal-btn secondary" id="btn-close-saves">CLOSE</button>
+    </div>
+  </div>
+
+
+  <!-- =============================================
+       RESET CONFIRM MODAL
+  ============================================= -->
+  <div id="modal-reset" class="modal hidden" role="dialog" aria-modal="true" aria-label="Start over">
+    <div class="modal-box">
+      <div class="modal-title">⚠ START OVER?</div>
+      <div class="modal-note dim small">
+        This will permanently erase your current character and begin a new game.
+        This cannot be undone — consider saving to another slot first.
+      </div>
+      <div class="modal-divider"></div>
+      <div style="display:flex;gap:10px;justify-content:center;margin-top:8px">
+        <button class="modal-btn danger" id="btn-confirm-reset">ERASE AND RESTART</button>
+        <button class="modal-btn secondary" id="btn-cancel-reset">CANCEL</button>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- =============================================
+       MOBILE NAV BAR
+  ============================================= -->
+  <nav id="mobile-nav">
+    <button class="mobile-nav-btn active" data-panel="left">CHAR</button>
+    <button class="mobile-nav-btn" data-panel="center">STORY</button>
+    <button class="mobile-nav-btn" data-panel="right">WORLD</button>
+  </nav>
+
+
+  <!-- =============================================
+       LOADING OVERLAY
+  ============================================= -->
+  <div id="loading-overlay" class="hidden">
+    <div id="loading-inner">
+      <div id="loading-spinner"></div>
+      <div id="loading-text">The world turns...</div>
+    </div>
+  </div>
+
+
+  <script src="game/art.js"></script>
+  <script src="game/scene-view.js"></script>
+  <script src="game/core.js"></script>
+  <script src="game/ui.js"></script>
+  <script src="game/creation.js"></script>
+  <script src="game/journal.js"></script>
+</body>
+</html>
