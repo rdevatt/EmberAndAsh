@@ -1,0 +1,378 @@
+[
+  {
+    "id": "farmboy",
+    "label": "Farmboy",
+    "description": "Raised tilling fields and tending livestock from childhood.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": "male"
+  },
+  {
+    "id": "farmgirl",
+    "label": "Farmgirl",
+    "description": "Raised in fields and hearth, resilient and hardworking.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": "female"
+  },
+  {
+    "id": "streetrat",
+    "label": "Street Rat",
+    "description": "Survival on city streets taught you to be fast and cunning.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "stablehand",
+    "label": "Stablehand",
+    "description": "You cared for horses and learned the quiet ways of animals.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "apprentice",
+    "label": "Apprentice",
+    "description": "Bound to a tradesman, you learned skill and patience.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "blacksmithsapprentice",
+    "label": "Blacksmith's Apprentice",
+    "description": "Hammering iron since youth has built strength beyond your years.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "fisherchild",
+    "label": "Fisher's Child",
+    "description": "Raised by the water, patient and attuned to natural rhythms.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "shepherdchild",
+    "label": "Shepherd's Child",
+    "description": "Long days in the hills watching flocks made you calm and perceptive.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "innkeeperchild",
+    "label": "Innkeeper's Child",
+    "description": "Growing up serving travelers gave you a silver tongue and quick wits.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "woodcutterchild",
+    "label": "Woodcutter's Child",
+    "description": "The forest was your home. Labor was your daily bread.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "herbalistchild",
+    "label": "Herbalist's Child",
+    "description": "Taught to identify plants and their uses from an early age.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "millerchild",
+    "label": "Miller's Child",
+    "description": "Growing up at the mill, you know the rhythms of grain and season.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "beggarchild",
+    "label": "Beggar's Child",
+    "description": "You learned to read people and take every opportunity you could.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "sailorchild",
+    "label": "Sailor's Child",
+    "description": "Life near ships and the sea made you hardy and nimble.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "guardchild",
+    "label": "Guard's Child",
+    "description": "Raised in a soldier's shadow, discipline is in your blood.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "scribeapprentice",
+    "label": "Scribe's Apprentice",
+    "description": "Your youth was spent copying texts and learning letters.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "farmer",
+    "label": "Farmer",
+    "description": "Years of tilling soil built your body but narrowed your world.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "streetthug",
+    "label": "Street Thug",
+    "description": "Violence and intimidation were your daily tools of survival.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "soldier",
+    "label": "Soldier",
+    "description": "Drilled in combat and discipline, you know war from the inside.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "mercenary",
+    "label": "Mercenary",
+    "description": "Fighting for coin sharpened your edge and hardened your heart.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "fisherman",
+    "label": "Fisherman",
+    "description": "Years at sea gave you endurance, patience, and calloused hands.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "shepherd",
+    "label": "Shepherd",
+    "description": "Long solitary watches over your flock made you wise and patient.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "innkeeper",
+    "label": "Innkeeper",
+    "description": "Running a busy inn sharpened your tongue and your mind.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "blacksmith",
+    "label": "Blacksmith",
+    "description": "Iron and flame have forged you as surely as the metal you work.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "woodcutter",
+    "label": "Woodcutter",
+    "description": "Years of felling trees built iron in your arms and silence in your mind.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "herbalist",
+    "label": "Herbalist",
+    "description": "Knowledge of plants, remedies, and nature is your greatest tool.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "wanderer",
+    "label": "Wanderer",
+    "description": "The road was your home. You've seen much and settled nowhere.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "dockworker",
+    "label": "Dockworker",
+    "description": "Heavy lifting and rough company made you tough and plain-spoken.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "tanner",
+    "label": "Tanner",
+    "description": "The pungent work of curing hides belongs to those with strong stomachs.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "miner",
+    "label": "Miner",
+    "description": "The dark and stone of the mines built you like a mountain.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "carpenter",
+    "label": "Carpenter",
+    "description": "Skilled with wood and measure, you think carefully before you act.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "sailor",
+    "label": "Sailor",
+    "description": "Years at sea seasoned you with salt, hardship, and rough humor.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "guard",
+    "label": "Guard",
+    "description": "Standing watch taught you alertness, obedience, and boredom.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "scribe",
+    "label": "Scribe",
+    "description": "Years of writing and drafting sharpened your mind and weakened your body.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "journeyman",
+    "label": "Journeyman Craftsman",
+    "description": "A master of your trade but never settled, always drifting.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "ratcatcher",
+    "label": "Rat Catcher",
+    "description": "A thankless profession that demands quick hands and sharp eyes.",
+    "minAge": 23,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "peasant",
+    "label": "Peasant",
+    "description": "The lowest rung of society. You know toil and little else.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "villager",
+    "label": "Villager",
+    "description": "Community life gave you social graces and modest horizons.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "orphan",
+    "label": "Orphan",
+    "description": "Fending for yourself early forged resilience you never asked for.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "nomad",
+    "label": "Nomad",
+    "description": "Born to a wandering people, the road is your truest homeland.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "exile",
+    "label": "Exile",
+    "description": "Cast out from somewhere, you carry a secret and an old wound.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "outcast",
+    "label": "Outcast",
+    "description": "Shunned by society for reasons that may or may not be fair.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "hunter",
+    "label": "Hunter",
+    "description": "The wild is your domain. You track, trap, and kill with precision.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "trapper",
+    "label": "Trapper",
+    "description": "Patience and cunning set your snares better than any blade.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "mageapprentice",
+    "label": "Mage's Apprentice",
+    "description": "Bound to an arcane scholar, you learned the theory and practice of basic spellwork.",
+    "minAge": null,
+    "maxAge": 22,
+    "genderReq": null
+  },
+  {
+    "id": "acolyte",
+    "label": "Temple Acolyte",
+    "description": "Trained in a house of worship, you received basic channeling instruction alongside devotion.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  },
+  {
+    "id": "hedge_witch",
+    "label": "Hedge Witch / Warlock",
+    "description": "Self-taught in the old ways. Your magic is rough, folk-sourced, and undeniably real.",
+    "minAge": null,
+    "maxAge": null,
+    "genderReq": null
+  }
+]
